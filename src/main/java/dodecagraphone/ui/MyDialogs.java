@@ -696,7 +696,12 @@ public class MyDialogs {
         chooser.setDialogTitle(I18n.t("dialogs.selectFile"));
         chooser.setDialogType(JFileChooser.OPEN_DIALOG);
         chooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
-        chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(I18n.t("dialogs.fileFilter.midi"), "mid", "midi"));
+        javax.swing.filechooser.FileFilter totes = new javax.swing.filechooser.FileNameExtensionFilter(
+                I18n.t("dialogs.fileFilter.scores"), "mid", "midi", "mxl", "musicxml", "xml");
+        chooser.addChoosableFileFilter(totes);
+        chooser.addChoosableFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(I18n.t("dialogs.fileFilter.midi"), "mid", "midi"));
+        chooser.addChoosableFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(I18n.t("dialogs.fileFilter.mxl"), "mxl", "musicxml", "xml"));
+        chooser.setFileFilter(totes);
 
         if (defaultFile != null && !defaultFile.trim().isEmpty()) {
             String df = defaultFile.trim();
@@ -726,6 +731,23 @@ public class MyDialogs {
     }
 
     /**
+     * [CA] El fitxer amb què es desa: si el nom escrit ja diu {@code .mid} o {@code .mxl}, mana el
+     * nom; si no, el tipus triat a la llista.
+     * [EN] The file to save to: an explicit {@code .mid} or {@code .mxl} wins, otherwise the chosen type.
+     */
+    static File scoreFile(File f, boolean mxl) {
+        String nom = f.getName().toLowerCase(java.util.Locale.ROOT);
+        if (nom.endsWith(".mid") || nom.endsWith(".mxl")) return f;
+        return withScoreExtension(f, mxl);
+    }
+
+    /** [CA] El mateix nom amb {@code .ddcgr.mid} o {@code .ddcgr.mxl}. / [EN] Same name, given extension. */
+    static File withScoreExtension(File f, boolean mxl) {
+        String base = f.getName().replaceFirst("(?i)\\.(midi?|mxl|musicxml|xml)$", "").replaceFirst("(?i)\\.ddcgr$", "");
+        return new File(f.getParentFile(), base + (mxl ? ".ddcgr.mxl" : ".ddcgr.mid"));
+    }
+
+    /**
      * [CA] Mostra un diàleg per desar un fitxer (MIDI, SVG o PDF), amb
      * validació d'extensió i confirmació de sobreescriptura.
      * <p>
@@ -750,14 +772,18 @@ public class MyDialogs {
         File cwd = new File(System.getProperty("user.dir"));
         File startDir = (lastDir != null && lastDir.exists()) ? lastDir : cwd;
 
-        final String ext       = isSvg ? "svg" : isPdf ? "pdf"        : "mid";
-        final String fullExt   = isSvg ? "svg" : isPdf ? "ddcgr.pdf"  : "ddcgr.mid";
+        final String fullExt   = isSvg ? "svg" : "ddcgr.pdf";
+        final javax.swing.filechooser.FileFilter filtreMid = new javax.swing.filechooser.FileNameExtensionFilter(
+                I18n.t("dialogs.fileFilter.ddcgrMid"), "mid", "midi");
+        final javax.swing.filechooser.FileFilter filtreMxl = new javax.swing.filechooser.FileNameExtensionFilter(
+                I18n.t("dialogs.fileFilter.ddcgrMxl"), "mxl");
         JFileChooser chooser = new JFileChooser(startDir) {
             @Override
             public void approveSelection() {
                 File f = getSelectedFile();
                 if (f == null) { super.approveSelection(); return; }
-                File fixed = ensureExtensionOnce(f, fullExt);
+                File fixed = isSvg || isPdf ? ensureExtensionOnce(f, fullExt)
+                        : scoreFile(f, getFileFilter() == filtreMxl);
                 if (!fixed.equals(f)) setSelectedFile(fixed);
                 super.approveSelection();
             }
@@ -771,7 +797,20 @@ public class MyDialogs {
         } else if (isPdf) {
             chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(I18n.t("print.pdfFilter"), "pdf"));
         } else {
-            chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter(I18n.t("dialogs.fileFilter.midi"), "mid", "midi"));
+            // El tipus es tria a la llista de baix, i el nom el segueix.
+            chooser.setAcceptAllFileFilterUsed(false);
+            chooser.addChoosableFileFilter(filtreMid);
+            chooser.addChoosableFileFilter(filtreMxl);
+            chooser.setFileFilter(defaultFile != null && defaultFile.endsWith(".mxl") ? filtreMxl : filtreMid);
+            chooser.addPropertyChangeListener(JFileChooser.FILE_FILTER_CHANGED_PROPERTY, e -> {
+                String nom = chooser.getUI() instanceof javax.swing.plaf.basic.BasicFileChooserUI
+                        ? ((javax.swing.plaf.basic.BasicFileChooserUI) chooser.getUI()).getFileName() : null;
+                if (nom == null || nom.isBlank()) nom = defaultFile;
+                if (nom == null || nom.isBlank()) return;
+                File f = new File(nom);
+                if (!f.isAbsolute()) f = new File(chooser.getCurrentDirectory(), nom);
+                chooser.setSelectedFile(withScoreExtension(f, chooser.getFileFilter() == filtreMxl));
+            });
         }
 
         if (defaultFile != null && !defaultFile.trim().isEmpty()) {

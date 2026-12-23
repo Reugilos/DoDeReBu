@@ -58,7 +58,7 @@ public class MyMain {
      *             "Open with"), it is opened at startup
      */
     public static void main(String[] args) {
-        final String fitxerInicial = fitxerMidiDeArguments(args);
+        final String fitxerInicial = partituraDeArguments(args);
         AppConfig.get().init();
         String langTag = AppConfig.get().get("ui.language", "ca");
         I18n.initFromLanguageTag(langTag);
@@ -156,21 +156,20 @@ public class MyMain {
     }
 
     /**
-     * [CA] Busca entre els arguments el primer que sigui un fitxer MIDI existent.
+     * [CA] Busca entre els arguments la primera partitura que existeixi (MIDI o MusicXML).
      * <p>
-     * [EN] Looks among the arguments for the first one that is an existing MIDI file.
+     * [EN] Looks among the arguments for the first existing score (MIDI or MusicXML).
      *
      * @param args [CA] arguments de la línia de comandes / [EN] command-line arguments
      * @return [CA] ruta del fitxer, o {@code null} si no n'hi ha cap /
      *         [EN] file path, or {@code null} if there is none
      */
-    private static String fitxerMidiDeArguments(String[] args) {
+    private static String partituraDeArguments(String[] args) {
         if (args == null) return null;
         for (String a : args) {
             if (a == null) continue;
-            String lower = a.toLowerCase(Locale.ROOT);
             java.io.File f = new java.io.File(a);
-            if ((lower.endsWith(".mid") || lower.endsWith(".midi")) && f.isFile()) {
+            if (dodecagraphone.model.mxl.FitxerPartitura.esPartitura(a) && f.isFile()) {
                 return f.getAbsolutePath();
             }
         }

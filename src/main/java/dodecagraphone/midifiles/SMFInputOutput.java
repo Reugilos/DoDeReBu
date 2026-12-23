@@ -16,12 +16,12 @@ import jm.midi.SMF;
  * [CA] Utilitat d'entrada/sortida per a fitxers MIDI en format SMF (Standard
  * MIDI File). Proporciona mètodes estàtics per llegir un fitxer MIDI i
  * transferir-ne el contingut a un {@link MyPatternScore}. El suport d'escriptura
- * és gestionat per {@code MyMidiScore.saveMidiScore()}.
+ * és gestionat per {@code MyMidiScore.composeSequence()}.
  * <p>
  * [EN] Input/output utility for MIDI files in SMF (Standard MIDI File) format.
  * Provides static methods to read a MIDI file and transfer its content into a
  * {@link MyPatternScore}. Write support is handled by
- * {@code MyMidiScore.saveMidiScore()}.
+ * {@code MyMidiScore.composeSequence()}.
  *
  * @author Pau Bofill
  * @author Claude IA

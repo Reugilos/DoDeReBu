@@ -65,11 +65,14 @@ import java.nio.charset.StandardCharsets;
 public final class InstrumentRange {
 
     private static final int[][] RANGES = new int[128][2];
+    /** [CA] Nom curt i nom General MIDI de cada programa. / [EN] Short and General MIDI names. */
+    private static final String[][] NAMES = new String[128][2];
 
     static {
         for (int i = 0; i < 128; i++) {
             RANGES[i][0] = 36;
             RANGES[i][1] = 84;
+            NAMES[i][0] = NAMES[i][1] = "Program " + (i + 1);
         }
         try {
             InputStream in = Thread.currentThread().getContextClassLoader()
@@ -88,6 +91,8 @@ public final class InstrumentRange {
                             if (prog >= 0 && prog < 128) {
                                 RANGES[prog][0] = lo;
                                 RANGES[prog][1] = hi;
+                                NAMES[prog][0] = parts[1].trim();
+                                NAMES[prog][1] = parts[2].trim();
                             }
                         }
                     }
@@ -99,6 +104,12 @@ public final class InstrumentRange {
     }
 
     private InstrumentRange() {}
+
+    /** [CA] Nom curt del programa («Glock»). / [EN] Short name of the program. */
+    public static String getShortName(int program) { return NAMES[clamp(program)][0]; }
+
+    /** [CA] Nom General MIDI del programa. / [EN] General MIDI name of the program. */
+    public static String getGmName(int program) { return NAMES[clamp(program)][1]; }
 
     /**
      * [CA] Retorna la nota MIDI més baixa del rang de l'instrument especificat.

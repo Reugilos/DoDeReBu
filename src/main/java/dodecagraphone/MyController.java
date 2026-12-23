@@ -8,10 +8,15 @@ package dodecagraphone;
 import dodecagraphone.ui.DrawKit;
 import dodecagraphone.model.MyChoice;
 import dodecagraphone.model.MyKeyCircles;
+import dodecagraphone.model.RepeatMarks;
 import dodecagraphone.model.component.MyExercise;
 import dodecagraphone.model.component.MyButtonPanel;
 import dodecagraphone.model.InstrumentRange;
+import dodecagraphone.model.RepeatPlan;
 import dodecagraphone.model.ToneRange;
+import dodecagraphone.model.mxl.FitxerPartitura;
+import dodecagraphone.model.mxl.MidiColumnes;
+import javax.sound.midi.InvalidMidiDataException;
 import dodecagraphone.model.color.ColorSets;
 import dodecagraphone.model.MyTempo;
 import dodecagraphone.model.chord.Chord;
@@ -172,6 +177,10 @@ public class MyController {
     // Marca de canvi seleccionada a la franja d'acords (-1 / null = cap)
     private int selectedMarkCol = -1;
     private MyChordSymbolLine.MarkKind selectedMarkKind = null;
+    /** [CA] La marca de repetició seleccionada, si ho és ({@code RepeatMarks}). / [EN] The selected repeat mark, if any. */
+    private String selectedMarkToken = null;
+    /** [CA] El clic que col·loca la marca pendent portava Ctrl: va al temps exacte. / [EN] Ctrl held: place at the exact beat. */
+    private boolean pendingExact = false;
     // Auto-scroll durant SELECT drag
     private Timer    selAutoScrollTimer = null;
     private int      selAutoScrollDir   = 0;   // +1 = dreta, -1 = esquerra
@@ -837,6 +846,37 @@ public class MyController {
         DrawKit.rotulDeFranja(g, I18n.t("myLyrics.label"),
                 labelX,
                 lyricsY + topAir + fm.getAscent());
+
+        // Botó de la volta o l'estrofa que es veu: a la fila del títol, amb el triangle
+        // de desplegable. Si no hi cap sencer, la lletra s'encongeix.
+        String volta = RepeatMenu.rotulDeLletra(this);
+        int tri = DrawKit.mitjaAmpladaDeTrianglet();
+        int bx = labelX + fm.stringWidth(I18n.t("myLyrics.label")) + 2 * margin;
+        float mida = fontBase.getSize2D();
+        while (mida > 7f && bx + fm.stringWidth(volta) + 4 * btnPad + 2 * tri > kx + kw - margin / 2) {
+            mida -= 0.5f;
+            g.setFont(fontBase.deriveFont(mida));
+            fm = g.getFontMetrics();
+        }
+        int bw = fm.stringWidth(volta) + 5 * btnPad + 2 * tri + 2;
+        int by = lyricsY + topAir - btnPad;
+        int baseline = by + (btnH + fm.getAscent() - fm.getDescent()) / 2;
+        DrawKit.botoDeFormat(g, volta, bx, by, bw, btnH, bx + 2 * btnPad, baseline);
+        DrawKit.triangletDAtac(g, bx + bw - 2 * btnPad - tri, by + (btnH + DrawKit.alcadaDeTrianglet()) / 2);
+        g.setFont(fontBase);
+        lyricsButtonX = bx;
+        lyricsButtonY = by + btnH;
+    }
+
+    /** [CA] On s'obre el menú de la caixa de la lletra. / [EN] Where the lyrics menu opens. */
+    private int lyricsButtonX, lyricsButtonY;
+
+    /** [CA] Cert si el punt és a la caixa de la lletra, al costat del teclat. / [EN] True inside the lyrics box. */
+    private boolean isLyricsBox(double posX, double posY) {
+        double rowH = Settings.getRowHeight();
+        int[] span = keyboardBoxSpan();
+        double y = Settings.getLyricsFirstRow() * rowH;
+        return posX >= span[0] && posX < span[0] + span[1] && posY >= y && posY < y + Settings.getnRowsLyrics() * rowH;
     }
 
     /**
@@ -1317,6 +1357,9 @@ public class MyController {
     /** @return tipus de la marca de canvi seleccionada, o null si no n'hi ha cap */
     public MyChordSymbolLine.MarkKind getSelectedMarkKind() { return selectedMarkKind; }
 
+    /** [CA] La marca de repetició seleccionada, o {@code null}. / [EN] The selected repeat mark, or null. */
+    public String getSelectedMarkToken() { return selectedMarkToken; }
+
     /**
      * [CA] Deselecciona la marca de canvi, si n'hi havia cap, i redibuixa la
      * franja d'acords perquè el ressaltat desaparegui.
@@ -1328,6 +1371,7 @@ public class MyController {
         if (selectedMarkCol == -1 && selectedMarkKind == null) return;
         selectedMarkCol  = -1;
         selectedMarkKind = null;
+        selectedMarkToken = null;
         redrawChordLine();
     }
 
@@ -2040,10 +2084,14 @@ public class MyController {
      * @param seq [CA] seqüència d'undo, o {@code null} / [EN] undo sequence, or {@code null}
      */
     private void removeOrphanLyric(int col, int tr, MouseSequence seq) {
-        String text = myLyrics.getLyric(col, tr);
-        if (text == null || myLyrics.hasNoteHeadAt(col, tr)) return;
-        if (seq != null) seq.addLyricRemove(col, tr, text);
-        myLyrics.removeLyric(col, tr);
+        if (myLyrics.hasNoteHeadAt(col, tr)) return;
+        for (int v = 1; v <= myLyrics.nombreEstrofes(tr); v++) {
+            int clau = MyLyrics.clau(tr, v);
+            String text = myLyrics.getLyric(col, clau);
+            if (text == null) continue;
+            if (seq != null) seq.addLyricRemove(col, clau, text);
+            myLyrics.removeLyric(col, clau);
+        }
         myLyrics.drawFullLyricsInOffscreen();
     }
 
@@ -2298,7 +2346,9 @@ public class MyController {
         if (pendingChange != null) {
             int col = this.allPurposeScore.getCol(posX);
             if (col >= 0) {
+                pendingExact = ctrlDown;
                 placePendingChangeAt(col);
+                pendingExact = false;
             }
             return; // el clic queda consumit pel canvi pendent
         }
@@ -2318,6 +2368,12 @@ public class MyController {
             return;
         }
 
+        /* Caixa de la lletra: el menú de voltes i estrofes */
+        if (isLyricsBox(posX, posY)) {
+            RepeatMenu.obre(RepeatMenu.lletra(this), getUi().getPanel(), lyricsButtonX, lyricsButtonY);
+            return;
+        }
+
         /* Marca de canvi (tempo/to/volum) de la franja d'acords: el clic la
            selecciona i queda consumit, de manera que no s'obre el diàleg
            d'acords. Qualsevol altre clic fora d'un botó la deselecciona. */
@@ -2331,6 +2387,7 @@ public class MyController {
         if (mark != null) {
             this.selectedMarkCol  = mark.col;
             this.selectedMarkKind = mark.kind;
+            this.selectedMarkToken = mark.token;
             this.redrawChordLine();
             return;
         }
@@ -2369,7 +2426,7 @@ public class MyController {
                 // Ctrl+arrossegar marca un rang de paraules. La pista és la que
                 // s'està veient, no la del mesclador: es selecciona el que es veu.
                 if (this.myLyrics.isEditMode()) this.myLyrics.exitEditMode();
-                this.myLyrics.setSelection(this.myLyrics.getDisplayTrackId(), lyricsCol, lyricsCol);
+                this.myLyrics.setSelection(this.myLyrics.getDisplayKey(), lyricsCol, lyricsCol);
                 dragMode = DragMode.LYRICS_SELECT;
                 this.myLyrics.setNeedsDrawing(true);
                 this.myLyrics.drawFullLyricsInOffscreen();
@@ -2633,12 +2690,16 @@ public class MyController {
                     // síl·laba es desplaça. Si la destinació ja en té una, la que
                     // arriba s'esborra (no se'n pisa cap) i l'undo la recupera.
                     if (finalHeadCol != moveNoteOrigHeadCol) {
-                        String lyr = myLyrics.getLyric(moveNoteOrigHeadCol, moveTr);
-                        if (lyr != null && !myLyrics.hasNoteHeadAt(moveNoteOrigHeadCol, moveTr)) {
-                            boolean destFree = myLyrics.getLyric(finalHeadCol, moveTr) == null;
-                            event.setLyricMove(moveNoteOrigHeadCol, destFree ? finalHeadCol : -1, lyr);
-                            myLyrics.removeLyric(moveNoteOrigHeadCol, moveTr);
-                            if (destFree) myLyrics.setLyric(finalHeadCol, moveTr, lyr);
+                        if (!myLyrics.hasNoteHeadAt(moveNoteOrigHeadCol, moveTr)) {
+                            for (int v = 1; v <= myLyrics.nombreEstrofes(moveTr); v++) {
+                                int clau = MyLyrics.clau(moveTr, v);
+                                String lyr = myLyrics.getLyric(moveNoteOrigHeadCol, clau);
+                                if (lyr == null) continue;
+                                boolean destFree = myLyrics.getLyric(finalHeadCol, clau) == null;
+                                event.addLyricMove(clau, moveNoteOrigHeadCol, destFree ? finalHeadCol : -1, lyr);
+                                myLyrics.removeLyric(moveNoteOrigHeadCol, clau);
+                                if (destFree) myLyrics.setLyric(finalHeadCol, clau, lyr);
+                            }
                             myLyrics.drawFullLyricsInOffscreen();
                         }
                     }
@@ -2956,6 +3017,7 @@ public class MyController {
      * moving from one to another did not refresh the tooltip.
      */
     private MyChordSymbolLine.MarkKind lastTipMarkKind = null;
+    private String lastTipMarkToken = null;
 
     public void onMouseMoved(double posX, double posY) {
         if (clipboardTipVisible) return;
@@ -2979,11 +3041,21 @@ public class MyController {
                 lastTipKeyRow = -1;
                 lastTipMarkKind = null;
             }
+        } else if (isLyricsBox(posX, posY)) {
+            if (lastTipButton != -10) {
+                this.buttons.hideTip();
+                this.buttons.showCustomTip(I18n.t("lyrics.menu.tip"), (int) posX + 5,
+                        (int) (posY + Settings.getRowHeight()));
+                lastTipButton = -10;
+                lastTipKeyRow = -1;
+                lastTipMarkKind = null;
+            }
         } else if (hoverMark != null) {
             // Marca de canvi: el seu tip (què és i quant val)
             MyChordSymbolLine.MarkBox mark = hoverMark;
             if (lastTipButton != -8 || lastTipKeyRow != mark.col
-                    || lastTipMarkKind != mark.kind) {
+                    || lastTipMarkKind != mark.kind
+                    || !java.util.Objects.equals(lastTipMarkToken, mark.token)) {
                 this.buttons.hideTip();
                 // Sota el cursor, com el tip de la graella: la variant de dos
                 // arguments el col·loca damunt de la marca i el popup es menjava el clic.
@@ -2994,6 +3066,7 @@ public class MyController {
                 lastTipButton = -8;
                 lastTipKeyRow = mark.col;
                 lastTipMarkKind = mark.kind;
+                lastTipMarkToken = mark.token;
             }
         } else if (isMarksLaneArea(posX, posY)) {
             // Franja de marques, fora de cap marca: només té un tip general (no admet cap entrada). Sota el
@@ -3128,6 +3201,9 @@ public class MyController {
         // La doble barra (stopCol) es recalcula NOMÉS en reproduir i en desar:
         // durant l'edició es queda quieta i no interfereix amb la navegació.
         allPurposeScore.updateStopMarker();
+        // Amb marques de repetició, l'ordre de les columnes el diu el pla.
+        final RepeatPlan pla = getRepeatPlan();
+        final int voltaInicial = myLyrics.getEstrofa();
         int metroBufSize = allPurposeScore.getStopCol() + Settings.getnColsBeat() * allPurposeScore.getNumBeatsMeasure() + 2;
         boolean[] metroIsBeat    = new boolean[metroBufSize];
         boolean[] metroIsMeasure = new boolean[metroBufSize];
@@ -3143,6 +3219,8 @@ public class MyController {
                 try { Thread.sleep(250); } catch (InterruptedException e) { Thread.currentThread().interrupt(); return; }
             }
             long nextStep = System.nanoTime();
+            int pos = -1, volta = 0;
+            boolean fiDeRuta = false;
             // long nanosPerStep = (long) MyTempo.getNanosPerSquareGrid(); // o calcula-ho
 //            Utilities.printOutWithPriority(true,"MyController::play():");
 
@@ -3153,8 +3231,25 @@ public class MyController {
 
                 // L'instrument de la marca vigent a aquesta columna, ABANS de fer-la sonar.
                 applyInstrumentsAt(allPurposeScore.getEffectiveChange(Math.max(0, col)));
-                boolean played = allPurposeScore.playScoreCol(col);
+                int seguent = col + 1;
+                if (pla != null && !fiDeRuta) {
+                    if (pos < 0 || pla.columna(pos) != col) pos = pla.posicio(col, volta > 0 ? volta : voltaInicial);
+                    if (pos >= 0) {
+                        if (volta != pla.volta(pos)) {
+                            volta = pla.volta(pos);
+                            final int v = volta;
+                            SwingUtilities.invokeLater(() -> { if (cam.isPlaying()) myLyrics.setVoltaQueSona(v); });
+                        }
+                    }
+                }
+                boolean played = !fiDeRuta && allPurposeScore.playScoreCol(col);
+                if (pla != null && pos >= 0) {
+                    pos++;
+                    if (pos < pla.llargada()) seguent = pla.columna(pos);
+                    else fiDeRuta = true;
+                }
                 if (!played) {
+                    volta = 0;      // ha acabat sola: es torna a veure la volta triada
                     stop();
                     buttons.stopPlayButton();
                     this.keyboard.stopAll();
@@ -3165,7 +3260,14 @@ public class MyController {
                     break;
                 }
 
-                cam.updateCurrentCol();
+                if (seguent == col + 1) {
+                    cam.updateCurrentCol();
+                } else {
+                    // Salt: la vista va a la columna on continua la música.
+                    allPurposeScore.setCurrentCol(allPurposeScore.getCurrentCol() + seguent - col);
+                    cam.updateCurrentPage();
+                    allPurposeScore.updateColorsAt(col);
+                }
                 //this.allPurposeScore.setDrawNewCol(true);// potser cal sincronització amb el fil de dibuix
                 // applyChangesAt síncron: cal que s'executi abans de getNanosPerSquareGrid()
                 // perquè les marques de tempo del changeMap actualitzin playbackTempo a temps.
@@ -3206,6 +3308,15 @@ public class MyController {
                 }
             }
             lastPlayEndNanos = System.nanoTime();
+            if (pla != null) {
+                // En pausa es queda a la volta on era, perquè en reprendre hi continuï.
+                final int v = volta;
+                SwingUtilities.invokeLater(() -> {
+                    myLyrics.setVoltaQueSona(0);
+                    if (v > 0 && v != myLyrics.getEstrofa()) myLyrics.setEstrofa(v);
+                    getUi().getPanel().repinta(true);
+                });
+            }
         });
         playbackThread.start();
 
@@ -3774,6 +3885,8 @@ public class MyController {
     public void onFirstPageButtonPressed(MyButton togg) {
         this.stop();
         this.cam.reset();
+        // Des del principi es torna a la primera volta.
+        if (this.myLyrics.getEstrofa() > 1 && getRepeatPlan() != null) this.myLyrics.setEstrofa(1);
         this.buttons.stopPlayButton();
 //        this.drawFull(true);
     }
@@ -4283,6 +4396,71 @@ public class MyController {
         replicador.start();
     }
 
+    /**
+     * [CA] El botó de repeticions: obre el menú de marques, amb el detector.
+     * [EN] The repeats button: opens the marks menu, detector included.
+     *
+     * @param togg [CA] el botó / [EN] the button
+     */
+    public void onRepeatButtonPressed(MyButton togg) {
+        this.buttons.hideTip();
+        togg.setPressed(false);
+        RepeatMenu.obre(RepeatMenu.marques(this), getUi().getPanel(),
+                (int) togg.getScreenPosX(), (int) (togg.getScreenPosY() + togg.getHeight()));
+    }
+
+    /** [CA] Deixa una marca de repetició a punt de col·locar. / [EN] Arms a repeat mark for placing. */
+    void startRepeatMark(String marca) {
+        MyGridScore.ScoreChange sc = new MyGridScore.ScoreChange();
+        sc.repeats.add(marca);
+        setPendingChange(sc, RepeatMenu.nom(marca));
+    }
+
+    /**
+     * [CA] On va una marca de repetició clicada a {@code col}: a la barra de compàs més
+     * propera o, si {@code exacte}, al temps més proper (per a repeticions amb
+     * anacrusi). Les que tanquen un compàs no poden anar a la columna 0.
+     * [EN] Where a repeat mark goes: the nearest barline, or the nearest beat.
+     */
+    private int snapRepeatMark(int col, String marca, boolean exacte) {
+        int n = allPurposeScore.getNumCols();
+        boolean[] temps = new boolean[n + 1], barra = new boolean[n + 1];
+        allPurposeScore.computeBeatMeasureLines(n + 1, temps, barra);
+        int millor = -1;
+        for (int c = RepeatMarks.isCloser(marca) ? 1 : 0; c <= n; c++) {
+            if (!barra[c] && !(exacte && temps[c])) continue;
+            if (millor < 0 || Math.abs(c - col) < Math.abs(millor - col)) millor = c;
+            else break;
+        }
+        return Math.max(0, millor);
+    }
+
+    /** [CA] La barra on acaba la música. / [EN] The barline where the music ends. */
+    private int endBarline() {
+        int fi = Math.max(1, allPurposeScore.contentRange()[1]);
+        int n = allPurposeScore.getNumCols();
+        boolean[] barra = new boolean[n + 1];
+        allPurposeScore.computeBeatMeasureLines(n + 1, null, barra);
+        while (fi < n && !barra[fi]) fi++;
+        return fi;
+    }
+
+    /**
+     * [CA] Posa al dia la pantalla quan el plec de repeticions (o desfer-lo) ha canviat
+     * tota la partitura. Torna a la primera pàgina.
+     * [EN] Refreshes everything after folding the score or undoing it.
+     */
+    public void refreshAfterFold() {
+        clearMarkSelection();
+        selectionActive = false;
+        cam.reset();
+        myLyrics.setEstrofa(1);
+        myLyrics.setNeedsDrawing(true);
+        allPurposeScore.updateStopMarker();
+        allPurposeScore.refreshTrackNoteCounts();
+        refreshAfterChangeMapEdit(0);
+    }
+
     public void onTransposeUpButtonPressed(MyButton togg) {
         if (cam.isPlaying()) { togg.setPressed(false); return; }
         this.transpose(1);
@@ -4773,20 +4951,24 @@ public class MyController {
         javax.swing.JDialog dlg = new javax.swing.JDialog(
                 this.getUi(), I18n.t("scoreChange.clickToPlace.title"), false);
         dlg.setDefaultCloseOperation(javax.swing.JDialog.DISPOSE_ON_CLOSE);
+        // Les marques que tanquen no van mai a l'inici: el botó les posa al final.
+        boolean esRepeticio = !change.repeats.isEmpty();
+        boolean alFinal = esRepeticio && RepeatMarks.isCloser(change.repeats.first());
         javax.swing.JLabel label = new javax.swing.JLabel(
-                I18n.f("scoreChange.clickToPlace", description),
+                I18n.f(esRepeticio ? "repeat.clickToPlace" : "scoreChange.clickToPlace", description),
                 javax.swing.SwingConstants.CENTER);
         label.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 24, 8, 24));
         // Botó "Inici": col·loca el canvi a la columna 0. És el botó per defecte,
         // de manera que prémer Enter el dispara.
-        javax.swing.JButton btnInici = new javax.swing.JButton(I18n.t("scoreChange.placeAtStart"));
+        javax.swing.JButton btnInici = new javax.swing.JButton(
+                I18n.t(alFinal ? "repeat.placeAtEnd" : "scoreChange.placeAtStart"));
         btnInici.addActionListener(ev -> {
             if (onPlaceAtStart != null) {
                 onPlaceAtStart.run();
             } else {
                 // Col·loca a la columna 0 de la PARTITURA sense moure la vista:
                 // l'usuari es queda a la pàgina on estava treballant.
-                placePendingChangeAt(0);
+                placePendingChangeAt(alFinal ? endBarline() : 0);
             }
         });
         // Cancel·la: descarta el canvi pendent i restaura el que ja s'hagués
@@ -4908,6 +5090,11 @@ public class MyController {
                 actionsKey = "scoreChange.mark.transpose.tip";
                 break;
             }
+            case REPEAT:
+                info = RepeatMenu.nom(mark.token);
+                actionsKey = RepeatMarks.times(mark.token) > 0 || RepeatMarks.endingNumber(mark.token) > 0
+                        ? "scoreChange.mark.tip" : "repeat.mark.tip";
+                break;
             default:
                 return I18n.t(mark.col == 0 ? "scoreChange.mark.atStart.tip" : "scoreChange.mark.tip");
         }
@@ -5004,6 +5191,7 @@ public class MyController {
      */
     private boolean placePendingChangeAt(int col) {
         if (pendingChange == null) return false;
+        boolean esRepeticio = !pendingChange.repeats.isEmpty();
         // Snap a l'inici de compàs per a canvis de tempo, tonalitat i compàs.
         // Per a canvis de volum purs (trackVelocities), s'aplica a la columna exacta.
         boolean isVolumeOnly = pendingChange.tempo == null && pendingChange.midiKey == null
@@ -5018,7 +5206,9 @@ public class MyController {
                 && pendingChange.nColsBeat == null
                 && pendingChange.trackVelocities.isEmpty()
                 && !pendingChange.trackInstruments.isEmpty();
-        if (!isVolumeOnly && !isInstrumentOnly) {
+        if (esRepeticio) {
+            col = snapRepeatMark(col, pendingChange.repeats.first(), pendingExact);
+        } else if (!isVolumeOnly && !isInstrumentOnly) {
             col = allPurposeScore.getFirstColOfCurrentMeasure(col);
         }
         // La primera marca d'instrument d'una pista fixa el seu instrument de base (el que té
@@ -5075,6 +5265,10 @@ public class MyController {
         MyGridScore.ScoreChange merged = (oldEntry == null)
                 ? new MyGridScore.ScoreChange()
                 : oldEntry.copy();
+        // Un final de repetició en substitueix un altre: només canvia quantes vegades sona.
+        if (esRepeticio && RepeatMarks.times(pendingChange.repeats.first()) > 0) {
+            merged.repeats.removeIf(t -> RepeatMarks.times(t) > 0);
+        }
         merged.mergeFrom(pendingChange);
         dropRedundantFields(merged, beforeCol);
         allPurposeScore.putScoreChange(col, merged);
@@ -5255,6 +5449,13 @@ public class MyController {
         MyGridScore.ScoreChange newEntry = markEntryAt(col);
 
         switch (selectedMarkKind) {
+            case REPEAT: {
+                String nova = RepeatMenu.concreta(this, selectedMarkToken, selectedMarkToken);
+                if (nova == null || nova.equals(selectedMarkToken)) return;
+                newEntry.repeats.remove(selectedMarkToken);
+                newEntry.repeats.add(nova);
+                break;
+            }
             case TEMPO: {
                 int cur = (newEntry.tempo != null) ? newEntry.tempo : Settings.DEFAULT_TEMPO;
                 String input = MyDialogs.mostraInputDialog(
@@ -5362,7 +5563,7 @@ public class MyController {
         if (selectedMarkKind == null) return false;
         if (selectedMarkKind == MyChordSymbolLine.MarkKind.TRANSPOSE) return true;
         int col = selectedMarkCol;
-        if (col == 0) {
+        if (col == 0 && selectedMarkKind != MyChordSymbolLine.MarkKind.REPEAT) {
             double tipX = Settings.getScreenWidth() / 2.0;
             double tipY = Settings.getChordFirstRow() * Settings.getRowHeight() + 30;
             this.buttons.hideTip();
@@ -5375,6 +5576,9 @@ public class MyController {
         oldEntry = oldEntry.copy();
         MyGridScore.ScoreChange newEntry = oldEntry.copy();
         switch (selectedMarkKind) {
+            case REPEAT:
+                newEntry.repeats.remove(selectedMarkToken);
+                break;
             case TEMPO:
                 newEntry.tempo = null;
                 break;
@@ -5391,6 +5595,7 @@ public class MyController {
         }
         selectedMarkCol  = -1;
         selectedMarkKind = null;
+        selectedMarkToken = null;
         afegirEvent(new ScoreChangeEvent(this, col, oldEntry, newEntry));
         applyScoreChangeAt(col, newEntry);
         return true;
@@ -5571,7 +5776,7 @@ public class MyController {
      * {@link MyDialogs#demanaPistesAmagades}: Cancel·lar (no es desa res),
      * Continuar (només les visibles), Salvar-les totes o Tria. Una pista visible
      * es desa sense preguntar; res no es recorda d'un desat a l'altre. La
-     * resposta arriba a {@code MyAllPurposeScore.saveMidiScore} com a conjunt
+     * resposta arriba a {@code MyAllPurposeScore.composeSequence} com a conjunt
      * d'ids d'amagades a desar; el de la pista d'acords decideix també si se'n
      * desen les notes MIDI.
      * <p>
@@ -5581,7 +5786,7 @@ public class MyController {
      * {@link MyDialogs#demanaPistesAmagades} query: Cancel (save nothing),
      * Continue (visible ones only), Save them all or Choose. A visible track is
      * saved without asking; nothing is remembered between saves. The answer
-     * reaches {@code MyAllPurposeScore.saveMidiScore} as the set of hidden
+     * reaches {@code MyAllPurposeScore.composeSequence} as the set of hidden
      * track ids to save; the chord track id also decides whether its MIDI notes
      * are written.
      *
@@ -5601,8 +5806,8 @@ public class MyController {
         }
         MyTrack chordTr = this.mixer.getChordTrack();
         boolean chordsExist = this.allPurposeScore.hasAnyChords() && chordTr != null;
+        // Pels acords no es pregunta mai: els símbols es desen sempre, i les notes, si la pista es veu.
         boolean saveChordMidi = chordsExist && chordTr.isVisible();
-        if (chordsExist && !chordTr.isVisible()) amagades.add(chordTr);
         MyTrack drumsTr = this.mixer.getDrumsTrack();
         if (drumsTr != null && !drumsTr.isVisible() && drumsTr.getnNotes() > 0) amagades.add(drumsTr);
         java.util.Set<Integer> extra = java.util.Collections.emptySet();
@@ -5610,10 +5815,9 @@ public class MyController {
             extra = MyDialogs.demanaPistesAmagades(amagades,
                     this.mixer.getChordTrackId(), this.mixer.getDrumsTrackId());
             if (extra == null) return;   // Cancel·lat: no es desa res
-            saveChordMidi |= extra.contains(this.mixer.getChordTrackId());
         }
         if ("".equals(fitxer)) {
-            String defMidi = defaultFileName(".ddcgr.mid");
+            String defMidi = defaultFileName(FitxerPartitura.esMusicXml(this.currentMidiFile) ? ".ddcgr.mxl" : ".ddcgr.mid");
             fitxer = MyDialogs.seleccionaFitxerEscriptura(null, defMidi, "mid");
         }
         if (fitxer == null || "".equals(fitxer)) {
@@ -5636,11 +5840,22 @@ public class MyController {
                 return;
             }
         }
-        this.currentMidiFile = fitxer;
         this.stop();
         this.buttons.stopPlayButton();
-        this.allPurposeScore.saveMidiScore(fitxer, saveChordMidi, extra);
+        int perdudes;
+        try {
+            perdudes = FitxerPartitura.desa(this.allPurposeScore.composeSequence(saveChordMidi, extra),
+                    file, Settings.getnColsQuarter());
+        } catch (IOException | InvalidMidiDataException | RuntimeException e) {
+            e.printStackTrace();
+            MyDialogs.mostraError(I18n.f("save.error", fitxer), I18n.t("MyController.dialog.error.title"));
+            return;   // la partitura continua pendent de desar
+        }
+        this.currentMidiFile = fitxer;
         this.needsSaving = false;
+        if (perdudes > 0) {
+            MyDialogs.mostraMissatge(I18n.f("save.mxl.lostLyrics", perdudes), I18n.t("save.mxl.title"));
+        }
     }
 
     public static String obtenirExtensio(String nomFitxer) {
@@ -5663,23 +5878,39 @@ public class MyController {
         return Math.max(initCol, endOfContent) + 2 * colsPerPage;
     }
 
-    /** Estima l'última columna de la partitura llegint només la capçalera MIDI.
-     *  Retorna -1 si el fitxer no es pot llegir. */
-    private int estimateLastColFromMidi(String fitxer) {
-        try {
-            Sequence seq = MidiSystem.getSequence(new File(fitxer));
-            long lastTick = 0;
-            for (Track t : seq.getTracks()) {
-                if (t.size() > 0) lastTick = Math.max(lastTick, t.get(t.size() - 1).getTick());
-            }
-            long tpq = seq.getResolution(); // ticks per quarter
-            int nColsBeat = Settings.getnColsBeat();
-            // beatFigure desconegut abans de llegir el MIDI; assumim 4 (negra)
-            long ticksPerCol = Math.max(1, tpq / nColsBeat);
-            return (int) (lastTick / ticksPerCol);
-        } catch (Exception e) {
-            return -1;
+    /** [CA] L'última columna amb algun esdeveniment. / [EN] Last column holding any event. */
+    private static int lastColOf(MidiColumnes mc) {
+        long lastTick = 0;
+        for (Track t : mc.seq.getTracks()) {
+            if (t.size() > 0) lastTick = Math.max(lastTick, t.get(t.size() - 1).getTick());
         }
+        return mc.col(lastTick);
+    }
+
+    /**
+     * [CA] El camí de la reproducció, o {@code null} si no hi ha marques de repetició. Es calcula
+     * cada cop: només depèn de la partitura i no cal tenir-lo al dia.
+     * [EN] The playback path, or {@code null} without repeat marks. Computed on demand.
+     */
+    public RepeatPlan getRepeatPlan() {
+        if (allPurposeScore == null || !dodecagraphone.model.mxl.Repeticions.nHiHa(allPurposeScore.getChangeMap())) return null;
+        int[] cap = allPurposeScore.contentRange();
+        for (Map.Entry<Integer, MyGridScore.ScoreChange> e : allPurposeScore.getChangeMap().entrySet()) {
+            if (!e.getValue().repeats.isEmpty()) cap[1] = Math.max(cap[1], e.getKey());
+        }
+        int n = allPurposeScore.getNumCols();
+        boolean[] barra = new boolean[n + 1];
+        allPurposeScore.computeBeatMeasureLines(n + 1, null, barra);
+        List<Integer> barres = new ArrayList<>();
+        int fi = n;
+        for (int c = 0; c <= n; c++) {
+            if (!barra[c]) continue;
+            barres.add(c);
+            if (c > 0 && c >= cap[1]) { fi = c; break; }
+        }
+        int temps = allPurposeScore.getBaseNColsBeat();
+        int ini = dodecagraphone.model.mxl.Partitura.inici(cap[0], temps, temps * allPurposeScore.getBaseNBeatsMeasure());
+        return RepeatPlan.de(allPurposeScore.getChangeMap(), barres, ini, fi);
     }
 
     /**
@@ -5737,17 +5968,26 @@ public class MyController {
             this.updateTextOfButtons();
             return;
         }
-        String extensio = obtenirExtensio(fitxer);
-        this.currentMidiFile = fitxer;
-        if ((extensio.equals("mid")||extensio.equals("midi"))
-                && !keepMode && ToneRange.isModeOverridden()) {
+        boolean obrible = FitxerPartitura.esPartitura(fitxer);
+        if (obrible && !keepMode && ToneRange.isModeOverridden()) {
             // Mode temporal (piano): el següent Obre torna a la configuració del config.
             final String f = fitxer;
             dodecagraphone.ui.MyMain.reiniciaInterficie(ToneRange.getConfiguredMetallophone(),
                     c -> c.loadScore(f));
             return;
         }
-        if (extensio.equals("mid")||extensio.equals("midi")) {
+        // Es llegeix sencer ABANS de tocar res: si el fitxer està malament, la partitura que hi
+        // havia oberta es queda com estava.
+        FitxerPartitura fp = null;
+        if (obrible) {
+            try {
+                fp = FitxerPartitura.obre(file, Settings.getnColsQuarter(), Settings.getDefaultVelocity());
+            } catch (IOException | InvalidMidiDataException e) {
+                MyDialogs.mostraError(I18n.f("midi.error.invalidFile", fitxer), I18n.t("MyController.dialog.error.title"));
+            }
+        }
+        if (fp != null) {
+            this.currentMidiFile = fitxer;
             this.stop();
             this.buttons.stopPlayButton();
             this.buttons.resetFitAnacrusisButton();
@@ -5762,9 +6002,9 @@ public class MyController {
             // partitura anterior (p. ex. ¾ persistiria en carregar un 4/4 sense marca).
             this.allPurposeScore.timeSignature2Params("4/4");
             Settings.setnMeasuresCam(4);
-            int estimatedCols = estimateLastColFromMidi(fitxer);
+            int estimatedCols = lastColOf(fp.columnes);
             allPurposeScore.setNColsBuffer(computeInitialBufferSize(Math.max(0, estimatedCols)));
-            allPurposeScore.readMidiScore(fitxer);
+            allPurposeScore.readMidiScore(fp.columnes);
             int outOfRange = allPurposeScore.getOutOfRangeCount();
             if (outOfRange > 0) {
                 if (ToneRange.isMetallophone()) {
@@ -5862,6 +6102,13 @@ public class MyController {
                 this.setNeedsDrawing(true);
                 panel.paintImmediately(0, 0, panel.getWidth(), panel.getHeight());
             }
+            if (fp.arrodonides > 0) {
+                MyDialogs.mostraMissatge(I18n.f("load.mxl.rounded", fp.arrodonides), I18n.t("load.mxl.title"));
+            }
+            if (!fp.irregulars.isEmpty()) {
+                MyDialogs.mostraMissatge(I18n.f("load.mxl.irregular", String.join(", ", fp.irregulars)),
+                        I18n.t("load.mxl.title"));
+            }
         } else {
             this.updateTextOfButtons();
         }
@@ -5958,7 +6205,6 @@ public class MyController {
         // The user sets them by editing config.properties while the app is closed.
         // Saving them here would overwrite manual edits made between runs.
         AppConfig.get().set("autoCorrect", "" + Settings.isAutoCorrect());
-        AppConfig.get().set("nColsQuarter", "" + Settings.getnColsQuarter());
         AppConfig.get().set("nColsScore", "" + Settings.getnColsScore());
         // El mode que es desa és el del config, no l'actual: si s'ha obert una partitura
         // amb la configuració de piano només per a ella (mode temporal), no es desa.
@@ -6118,22 +6364,10 @@ public class MyController {
     // =========================================================================
 
     /** Inserts an empty column at col, extending notes that span the point. */
-    public void insertColumnAt(int col) {
-        allPurposeScore.insertColumn(col, true);
-        getMyLyrics().shiftSegmentsFrom(col, +1);
-    }
 
     /** Inserts a truly empty column at col without extending spanning notes (used in undo-of-delete). */
-    public void insertEmptyColumnAt(int col) {
-        allPurposeScore.insertColumn(col, false);
-        getMyLyrics().shiftSegmentsFrom(col, +1);
-    }
 
     /** Deletes the column at col, shifting all content left. */
-    public void deleteColumnAt(int col) {
-        allPurposeScore.deleteColumn(col);
-        getMyLyrics().shiftSegmentsFrom(col, -1);
-    }
 
     /** Invoked by Ctrl+I: asks how many, then waits for a column click. */
     public void handleInsertColumn() {
@@ -6229,7 +6463,8 @@ public class MyController {
 
     /** Inserts n columns at col, extending notes that span the insertion point. */
     public void insertNColumnsAt(int col, int n) {
-        for (int i = 0; i < n; i++) insertColumnAt(col);
+        allPurposeScore.insertColumns(col, n, true);
+        getMyLyrics().shiftSegmentsFrom(col, n);
         fixBarlinePhasesAfterInsert(col, n);
     }
 
@@ -6308,18 +6543,22 @@ public class MyController {
 
     /** Inserts n truly empty columns at col (used in undo-of-delete). */
     public void insertNEmptyColumnsAt(int col, int n) {
-        for (int i = 0; i < n; i++) insertEmptyColumnAt(col);
+        allPurposeScore.insertColumns(col, n, false);
+        getMyLyrics().shiftSegmentsFrom(col, n);
     }
 
     /** Deletes n columns starting at col. */
     public void deleteNColumnsAt(int col, int n) {
-        for (int i = 0; i < n; i++) deleteColumnAt(col);
+        allPurposeScore.deleteColumns(col, n);
+        getMyLyrics().deleteSegments(col, n);
     }
 
     /** Captures snapshots of n consecutive columns starting at col. */
     public List<ColumnEvent.ColSnapshot> buildColumnSnapshots(int col, int n) {
         List<ColumnEvent.ColSnapshot> snaps = new ArrayList<>();
         for (int i = 0; i < n; i++) snaps.add(buildColumnSnapshot(col + i));
+        MyGridScore.ScoreChange seg = allPurposeScore.getChangeMap().get(col + n);
+        if (seg != null && n > 0) snaps.get(n - 1).repeatsAfter.addAll(seg.repeats);
         return snaps;
     }
 

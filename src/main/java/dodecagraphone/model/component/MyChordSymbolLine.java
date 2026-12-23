@@ -5,6 +5,7 @@
  */
 package dodecagraphone.model.component;
 
+import dodecagraphone.model.RepeatMarks;
 import dodecagraphone.MyController;
 import dodecagraphone.model.ToneRange;
 import dodecagraphone.model.chord.Chord;
@@ -128,6 +129,8 @@ public class MyChordSymbolLine extends MyComponent {
         VOLUME,
         /** Canvi d'instrument; per pista. / Instrument change, per track. */
         INSTRUMENT,
+        /** Marca de repetició (barres, caselles, segno, coda…); global. / Repeat mark, global. */
+        REPEAT,
         /**
          * [CA] Transposició de la pista; groc, informativa i no editable.
          * <b>En desús:</b> ja no es dibuixa a la franja. La transposició de
@@ -185,8 +188,15 @@ public class MyChordSymbolLine extends MyComponent {
         public final int w;
         /** Alçada de la caixeta en píxels. */
         public final int h;
+        /** [CA] Quina marca de repetició és ({@code RepeatMarks}), o {@code null}. / [EN] Which repeat mark, or null. */
+        public final String token;
 
         MarkBox(int col, MarkKind kind, int firstCol, int lastCol, int xOff, int w, int h) {
+            this(col, kind, firstCol, lastCol, xOff, w, h, null);
+        }
+
+        MarkBox(int col, MarkKind kind, int firstCol, int lastCol, int xOff, int w, int h, String token) {
+            this.token    = token;
             this.col      = col;
             this.kind     = kind;
             this.firstCol = firstCol;
@@ -1044,18 +1054,30 @@ public class MyChordSymbolLine extends MyComponent {
      * de totes les marques <b>separades per punt i coma</b> (tonalitat, tempo, volum;
      * les {@code null} se salten), cada una del color del seu tipus. En torna
      * l'amplada total. No s'ajusta a la columna següent: si hi ha marques molt
-     * juntes poden quedar una sobre de l'altra.
+     * juntes poden quedar una sobre de l'altra. Les marques de repetició que
+     * <b>tanquen</b> (final, Fine, D.C.…) van a l'esquerra de la fletxeta, perquè
+     * pertanyen al compàs anterior; les que obren, a la dreta.
      * <p>
      * [EN] Draws a column's marks in the strip's top lane: a down-pointing arrow
      * at the column and, beside it, the text of all marks <b>separated by
-     * semicolons</b>, each in its kind's colour. Returns the total width.
+     * semicolons</b>, each in its kind's colour. Returns the total width. Closing
+     * repeat marks go to the left of the arrow, opening ones to the right.
      */
     private int drawMarkGroup(int col, Integer tempo, Integer midiKey, char mode, Integer velocity,
-                              Integer instrument, Graphics2D g, boolean offscreen) {
+                              Integer instrument, java.util.Collection<String> repeats,
+                              Graphics2D g, boolean offscreen) {
         List<String> texts = new java.util.ArrayList<>();
         List<MarkKind> kinds = new java.util.ArrayList<>();
         // Símbol de beat que precedeix el text: 0 = cap, 1 = negra, 2 = negra amb punt.
         List<Integer> symbols = new java.util.ArrayList<>();
+        // Les repeticions que obren van les primeres; les que tanquen, a l'esquerra de la fletxeta.
+        List<String> tanquen = new java.util.ArrayList<>();
+        for (String t : repeats) {
+            if (col > 0 && RepeatMarks.isCloser(t)) { tanquen.add(t); continue; }
+            texts.add(t);
+            kinds.add(MarkKind.REPEAT);
+            symbols.add(0);
+        }
         // Ordre: tonalitat, tempo, volum.
         if (midiKey != null) {
             texts.add(keyText(midiKey, mode));
@@ -1077,7 +1099,7 @@ public class MyChordSymbolLine extends MyComponent {
             kinds.add(MarkKind.VOLUME);
             symbols.add(0);
         }
-        if (texts.isEmpty()) return 0;
+        if (texts.isEmpty() && tanquen.isEmpty()) return 0;
 
         Font prevFont = g.getFont();
         // Mateixa lletra, mida i color (negre) que els acords.
@@ -1105,12 +1127,16 @@ public class MyChordSymbolLine extends MyComponent {
         boolean toOwnBuffer = offscreen && g == offscreenGraphics;
         double colW = Settings.getColWidth();
         for (int i = 0; i < texts.size(); i++) {
-            if (i > 0) {
+            String t = texts.get(i);
+            MarkKind kind = kinds.get(i);
+            if (kind == MarkKind.REPEAT) {
+                x += drawRepeat(g, col, t, cellX, x, boxY, boxH, baseline, toOwnBuffer) + 3 * MARK_GAP;
+                continue;
+            }
+            if (i > 0 && kinds.get(i - 1) != MarkKind.REPEAT) {
                 DrawKit.textAcord(g, "; ", cellX + x, baseline);
                 x += fm.stringWidth("; ");
             }
-            String t = texts.get(i);
-            MarkKind kind = kinds.get(i);
             int sym = symbols.get(i);
             int segX = x;
             int symW = 0;
@@ -1130,8 +1156,33 @@ public class MyChordSymbolLine extends MyComponent {
             }
             x += w;
         }
+        int esq = cw / 2 - DrawKit.mitjaAmpladaDeTrianglet() - MARK_GAP - 1;
+        for (int i = tanquen.size() - 1; i >= 0; i--) {
+            esq -= DrawKit.rotulDeRepeticio(g, 0, 0, RepeatMarks.label(tanquen.get(i)), false);
+            drawRepeat(g, col, tanquen.get(i), cellX, esq, boxY, boxH, baseline, toOwnBuffer);
+            esq -= 3 * MARK_GAP;
+        }
         DrawKit.restauraFont(g, prevFont);
         return x;
+    }
+
+    /**
+     * [CA] Dibuixa una marca de repetició a {@code xOff} píxels de la columna, en
+     * registra la caixa i en torna l'amplada.
+     * [EN] Draws one repeat mark, registers its box and returns its width.
+     */
+    private int drawRepeat(Graphics2D g, int col, String token, int cellX, int xOff, int boxY, int boxH,
+                           int baseline, boolean toOwnBuffer) {
+        int w = DrawKit.rotulDeRepeticio(g, cellX + xOff, baseline, RepeatMarks.label(token), true);
+        if (toOwnBuffer) {
+            double colW = Settings.getColWidth();
+            markBoxes.add(new MarkBox(col, MarkKind.REPEAT, col + (int) Math.floor(xOff / colW),
+                    col + (int) Math.floor((xOff + Math.max(1, w) - 1) / colW), xOff, w, boxH, token));
+            if (col == contr.getSelectedMarkCol() && token.equals(contr.getSelectedMarkToken())) {
+                DrawKit.marcaSeleccionada(g, cellX + xOff, boxY, w, boxH);
+            }
+        }
+        return w;
     }
 
     /**
@@ -1327,7 +1378,8 @@ public class MyChordSymbolLine extends MyComponent {
                 // pista (o el que té ara el canal). La bateria no en mostra.
                 Integer instr0 = (sc0 != null) ? sc0.trackInstruments.get(currentTrackId) : null;
                 if (instr0 == null) instr0 = currentTrackBaseInstrument();
-                drawMarkGroup(0, tempo0, midiKey0, mode0, vel0Shown, instr0, offscreenGraphics, true);
+                drawMarkGroup(0, tempo0, midiKey0, mode0, vel0Shown, instr0,
+                        sc0 != null ? sc0.repeats : List.of(), offscreenGraphics, true);
             }
 
             // Col > 0: marques del changeMap, al carril de dalt, una al costat de l'altra.
@@ -1339,7 +1391,7 @@ public class MyChordSymbolLine extends MyComponent {
                 // Volum: només el del track actual.
                 Integer velCur = sc.trackVelocities.get(currentTrackId);
                 drawMarkGroup(col, sc.tempo, sc.midiKey, mode, velCur,
-                        sc.trackInstruments.get(currentTrackId), offscreenGraphics, true);
+                        sc.trackInstruments.get(currentTrackId), sc.repeats, offscreenGraphics, true);
             }
 
             // Acords: ja no cal desplaçar-los, les marques tenen carril propi.
@@ -1386,7 +1438,7 @@ public class MyChordSymbolLine extends MyComponent {
             // Línies de beat i compàs en screen-space (no a l'offscreen) per evitar
             // que desapareguin en escalar amb fit-anacrusis.
             {
-                int numCols = score.getNumCols();
+                int numCols = Math.min(score.getNumCols(), view.fiVisible());
                 boolean[] isBeat    = new boolean[numCols + 1];
                 boolean[] isMeasure = new boolean[numCols + 1];
                 score.computeBeatMeasureLines(numCols + 1, isBeat, isMeasure);

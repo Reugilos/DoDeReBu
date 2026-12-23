@@ -386,6 +386,11 @@ public class MyCamera extends MyComponent {
             this.shiftPx = (int) Math.round(startCol * colW);
         }
 
+        /** [CA] Una columna que ja no es veu, per no calcular res més enllà. / [EN] A column past the visible ones. */
+        public int fiVisible() {
+            return Math.max(0, (int) Math.ceil(startCol + spanCols) + 2);
+        }
+
         /** [CA] Hi ha compressió (fit anacrusis). / [EN] Compressed (fit anacrusis). */
         public boolean isScaled() {
             return scale != 1.0;

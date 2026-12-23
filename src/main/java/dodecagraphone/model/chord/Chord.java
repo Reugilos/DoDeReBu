@@ -306,6 +306,28 @@ public class Chord {
     }
 
     /**
+     * [CA] L'acord d'una entrada {@code CHORD:} del fitxer. El que no és cap acord
+     * és <b>text lliure</b> i es conserva tal com és; el constructor el donava per
+     * invàlid i es perdia en tornar a obrir. Els fitxers antics el porten escrit
+     * dues vegades («hola hola»).
+     * <p>
+     * [EN] The chord of a stored {@code CHORD:} entry. Whatever is not a chord is
+     * free text and is kept as it is; old files hold it twice.
+     *
+     * @param text [CA] el text desat / [EN] the stored text
+     * @return [CA] l'acord, o un de text lliure / [EN] the chord, or a free-text one
+     */
+    public static Chord fromStored(String text) {
+        Chord c = new Chord(text);
+        if (c.isValidChord() && c.getShape() != null) return c;
+        int m = text.length() / 2;
+        if (text.length() % 2 == 1 && text.charAt(m) == ' ' && text.substring(0, m).equals(text.substring(m + 1))) {
+            text = text.substring(0, m);
+        }
+        return new Chord(Settings.USE_INFO_AS_SIMBOL, null, -1, text);
+    }
+
+    /**
      * [CA] Retorna si l'acord és vàlid (arrel diferent de {@code INVALID_CHORD}).
      * <p>
      * [EN] Returns whether the chord is valid (root different from {@code INVALID_CHORD}).

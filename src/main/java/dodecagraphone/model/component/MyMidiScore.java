@@ -11,15 +11,15 @@ import dodecagraphone.model.MyKeyCircles;
 import dodecagraphone.model.MyTempo;
 import dodecagraphone.model.ToneRange;
 import dodecagraphone.model.chord.Chord;
-import dodecagraphone.model.chord.ChordSymbols;
 import dodecagraphone.model.mixer.MyMixer;
 import dodecagraphone.model.mixer.MyTrack;
+import dodecagraphone.model.mxl.MidiColumnes;
+import dodecagraphone.model.mxl.MidiPlegat;
+import dodecagraphone.model.mxl.Partitura;
 import dodecagraphone.model.sound.SoundWithMidi;
 import dodecagraphone.ui.I18n;
 import dodecagraphone.ui.Settings;
 import javax.sound.midi.*;
-import java.io.File;
-import java.io.IOException;
 import java.io.UnsupportedEncodingException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -31,7 +31,6 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import javax.swing.JOptionPane;
 
 /**
  * [CA] Gestiona la lectura i escriptura de fitxers MIDI (format 1) i la
@@ -83,8 +82,10 @@ import javax.swing.JOptionPane;
 public class MyMidiScore extends MyExercise {
 
     private static final boolean LOCAL_VERBOSE = false;
-    protected long ticksPerQuarter;
-    protected long firstTick = -1;
+    /** [CA] La seqüència que s'està llegint, ja en columnes. / [EN] The sequence being read, in columns. */
+    private MidiColumnes columnes;
+    /** [CA] Ticks d'una columna en desar. / [EN] Ticks per column when saving. */
+    private static final int TICKS_PER_COL = 20;
     // Mantindrem un mapa per seguir les notes actives (NOTE_ON) fins que es trobi el corresponent NOTE_OFF
     private Map<Long, NoteInfo> activeNotes = new HashMap<>();
     private int[] loadChannelDisplayOffset = new int[16];
@@ -102,57 +103,6 @@ public class MyMidiScore extends MyExercise {
 //    public void resetMidiScore() {
 //        this.activeChannels = new HashMap<>();
 //    }
-
-    /**
-     * [CA] Retorna el tick més aviat on apareix un NOTE_ON amb velocitat > 0
-     * en qualsevol track de la Sequence. Si no es troba cap NOTE_ON, retorna -1.
-     * <p>
-     * [EN] Returns the earliest tick at which a NOTE_ON with velocity > 0
-     * appears in any track of the Sequence. Returns -1 if no NOTE_ON is found.
-     *
-     * @param sequence [CA] seqüència MIDI / [EN] MIDI sequence
-     * @return [CA] tick del primer NOTE_ON, o -1 si no n'hi ha /
-     *         [EN] tick of the first NOTE_ON, or -1 if none
-     */
-    public long firstTick(Sequence sequence) {
-        long firstTick = Long.MAX_VALUE;
-
-        for (Track track : sequence.getTracks()) {
-            for (int i = 0; i < track.size(); i++) {
-                MidiEvent event = track.get(i);
-                MidiMessage message = event.getMessage();
-
-                if (message instanceof ShortMessage) {
-                    ShortMessage sm = (ShortMessage) message;
-                    if (sm.getCommand() == ShortMessage.NOTE_ON && sm.getData2() > 0) {
-                        long tick = event.getTick();
-                        if (tick < firstTick) {
-                            firstTick = tick;
-                        }
-                    }
-                }
-            }
-        }
-
-        return (firstTick == Long.MAX_VALUE) ? -1 : firstTick;
-    }
-
-    /**
-     * [CA] Ajusta la resolució MIDI per fer-la múltiple del nombre de
-     * quarters per compàs.
-     * <p>
-     * [EN] Adjusts the MIDI resolution to make it a multiple of the number
-     * of quarters per measure.
-     *
-     * @param oldValue [CA] resolució original (ticks per quarter) /
-     *                 [EN] original resolution (ticks per quarter)
-     * @return [CA] resolució ajustada / [EN] adjusted resolution
-     */
-    public long adjustResolution(long oldValue) {
-        int quartersPerMeasure = this.numBeatsMeasure * 4 / this.beatFigure;
-        double exactTicksPerQuarter = Math.round(oldValue / quartersPerMeasure) * quartersPerMeasure;
-        return (int) Math.round(exactTicksPerQuarter);
-    }
 
     /**
      * [CA] Llegeix les metadades de pista (les 0x7F que escriu {@code
@@ -433,9 +383,11 @@ public class MyMidiScore extends MyExercise {
      * from the {@code CHORD:} symbols by {@code placeChordSymbol}. It is
      * recognised by the id {@link #readTrackData} returns.
      *
-     * @param fitxer [CA] ruta al fitxer MIDI / [EN] path to the MIDI file
+     * @param mc [CA] la seqüència, ja en columnes ({@code FitxerPartitura.obre}); tant pot venir
+     *           d'un MIDI com d'un MusicXML / [EN] the sequence, already in columns, from MIDI or MusicXML
      */
-    public void readMidiScore(String fitxer) {
+    public void readMidiScore(MidiColumnes mc) {
+        this.columnes = mc;
         outOfRangeCount = 0;
         // defaults;
         this.choice.setNoneChoice();
@@ -451,19 +403,7 @@ public class MyMidiScore extends MyExercise {
         SoundWithMidi.resetChannels();
 
 //        this.controller.getMixer().setChordTrack(null);
-        File midiFile = new File(fitxer);
-        Sequence sequence = null;
-        try {
-            sequence = MidiSystem.getSequence(midiFile);
-        } catch (InvalidMidiDataException e) {
-            JOptionPane.showMessageDialog(null, I18n.f("midi.error.invalidFile", fitxer));
-            this.controller.updateTextOfButtons();
-            return;
-        } catch (IOException e) {
-            JOptionPane.showMessageDialog(null, I18n.f("midi.error.ioError", fitxer));
-            this.controller.updateTextOfButtons();
-            return;
-        }
+        Sequence sequence = mc.seq;
         Arrays.fill(loadChannelDisplayOffset, 0);
         loadFirstProgram.clear();
         boolean ok = this.analyzeMidiHeader(sequence);
@@ -471,17 +411,13 @@ public class MyMidiScore extends MyExercise {
             this.controller.updateTextOfButtons();
             return;
         }
-        this.firstTick = 0; //firstTick(sequence);
-
-        // Variables per gestionar el processament de notes
-        this.ticksPerQuarter = sequence.getResolution();
         Track[] tracks = sequence.getTracks();
-        // Compàs i tonalitat inicials ABANS de convertir cap nota: la conversió
-        // de ticks a columnes depèn de beatFigure, i adjustResolution de
-        // numBeatsMeasure. Vegeu applyInitialMetaFromSequence.
         applyInitialMetaFromSequence(tracks);
         applyInitialProgramsFromSequence(tracks);
-        this.ticksPerQuarter = adjustResolution(this.ticksPerQuarter);
+        // El tempo d'un MIDI compta negres; el de l'aplicació, temps del compàs.
+        if (mc.tempoDeNegra) {
+            MyTempo.setTempo(Partitura.tempoPropi(MyTempo.getTempo(), Settings.getnColsQuarter(), this.beatFigure, this.beatFigure));
+        }
 
         int first = 0;
         Track metatr = tracks[0];
@@ -705,7 +641,7 @@ public class MyMidiScore extends MyExercise {
                                 String lyricText;
                                 try { lyricText = new String(metaMessage.getData(), "UTF-8"); }
                                 catch (Exception ex) { lyricText = new String(metaMessage.getData()); }
-                                int lyricCol = (int)(tick / getTicksPerCol());
+                                int lyricCol = mc.col(tick);
                                 lyr.setLyric(lyricCol, tr - first, lyricText);
                             }
                             break;
@@ -741,26 +677,8 @@ public class MyMidiScore extends MyExercise {
             int aux = 0;
         }
 
-        // Recuperar missatges de text (Text Event, MetaMessage 0x01)
+        // Recuperar els missatges propis de text (MetaMessage 0x7F)
         Track metaTrack = sequence.getTracks()[0];
-        int ticksPerCol = getTicksPerCol();
-
-        for (int i = 0; i < metaTrack.size(); i++) {
-            MidiEvent event = metaTrack.get(i);
-            MidiMessage message = event.getMessage();
-
-            if (message instanceof MetaMessage) {
-                MetaMessage meta = (MetaMessage) message;
-                if (meta.getType() == 0x01) {
-                    String text = "";
-                    try {
-                        text = new String(meta.getData(), "UTF-8");
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
-                }
-            }
-        }
 
 //            metaTrack = sequence.getTracks()[0];
 //            ticksPerCol = getTicksPerCol();
@@ -779,36 +697,10 @@ public class MyMidiScore extends MyExercise {
                     }
                     if (text.startsWith("CHANGEMAP:")) {
                         try {
-                            String body = text.substring(10);
-                            String[] parts = body.split("::");
-                            int cmCol = -1;
                             MyGridScore.ScoreChange csc = new MyGridScore.ScoreChange();
-                            for (String p : parts) {
-                                if (p.startsWith("col="))           cmCol = Integer.parseInt(p.substring(4));
-                                else if (p.startsWith("tempo="))    csc.tempo = Integer.parseInt(p.substring(6));
-                                else if (p.startsWith("midiKey="))  csc.midiKey = Integer.parseInt(p.substring(8));
-                                else if (p.startsWith("scaleMode=")) csc.scaleMode = p.charAt(10);
-                                else if (p.startsWith("nBeatsMeasure=")) csc.nBeatsMeasure = Integer.parseInt(p.substring(14));
-                                else if (p.startsWith("beatFigure="))   csc.beatFigure = Integer.parseInt(p.substring(11));
-                                else if (p.startsWith("nColsQuarter=")) csc.nColsQuarter = Integer.parseInt(p.substring(13));
-                                else if (p.startsWith("nMeasuresCam="))  csc.nMeasuresCam  = Integer.parseInt(p.substring(13));
-                                else if (p.startsWith("measurePhase="))  csc.measurePhase  = Integer.parseInt(p.substring(13));
-                                else if (p.startsWith("colInBeatPhase=")) csc.colInBeatPhase = Integer.parseInt(p.substring(15));
-                                else if (p.startsWith("vel:")) {
-                                    int eq = p.indexOf('=');
-                                    if (eq > 4) {
-                                        int trId = Integer.parseInt(p.substring(4, eq));
-                                        int vel  = Integer.parseInt(p.substring(eq + 1));
-                                        csc.trackVelocities.put(trId, vel);
-                                    }
-                                } else if (p.startsWith("instr:")) {
-                                    int eq = p.indexOf('=');
-                                    if (eq > 6) {
-                                        int trId = Integer.parseInt(p.substring(6, eq));
-                                        int prog = Integer.parseInt(p.substring(eq + 1));
-                                        csc.trackInstruments.put(trId, prog);
-                                    }
-                                }
+                            int cmCol = csc.readMeta(text);
+                            if (csc.beatFigure != null) {
+                                csc.nColsBeat = MidiColumnes.colsTemps(Settings.getnColsQuarter(), csc.beatFigure);
                             }
                             if (cmCol >= 0) this.setScoreChange(cmCol, csc);
                             // L'instrument que s'ha carregat de la pista (el primer PROGRAM_CHANGE)
@@ -827,26 +719,27 @@ public class MyMidiScore extends MyExercise {
                         try {
                             String body = text.substring(6);
                             String[] parts = body.split("::");
-                            int lTrack = -1, lCol = -1;
+                            int lTrack = -1, lCol = -1, lVerse = 1;
                             String lText = null;
                             for (String p : parts) {
                                 if (p.startsWith("track=")) lTrack = Integer.parseInt(p.substring(6));
                                 else if (p.startsWith("col=")) lCol = Integer.parseInt(p.substring(4));
+                                else if (p.startsWith("verse=")) lVerse = Integer.parseInt(p.substring(6));
                                 else if (p.startsWith("text=")) lText = p.substring(5);
                             }
                             if (lTrack >= 0 && lCol >= 0 && lText != null) {
                                 MyLyrics lyr = controller.getMyLyrics();
-                                if (lyr != null) lyr.setLyric(lCol, lTrack, lText);
+                                if (lyr != null) lyr.setLyric(lCol, MyLyrics.clau(lTrack, lVerse), lText);
                             }
                         } catch (Exception e) { e.printStackTrace(); }
                     } else if (text.startsWith("CHORD:")) {
                         String[] parts = text.split("::");
                         int ncols = Integer.parseInt(parts[1]);
                         String chordData = parts[0].substring(6).trim(); // Elimina el prefix
-                        Chord chord = new Chord(chordData);
+                        Chord chord = Chord.fromStored(chordData);
                         chord.setNCols(ncols);
                         long tick = event.getTick();
-                        int col = (int) (tick / ticksPerCol);
+                        int col = mc.col(tick);
 
                         this.placeChordSymbol(chord, col);
                         if (col + 1 > getLastColWritten()) {
@@ -879,11 +772,13 @@ public class MyMidiScore extends MyExercise {
                                 || text.startsWith("nColsQuarter=")
                                 || text.startsWith("nBeatsMeasure=")
                                 || text.startsWith("beatFigure=")
+                                || text.startsWith(MidiColumnes.TICKS_PER_COL)
+                                || text.startsWith(MidiPlegat.CLAU)
                                 || text.startsWith("instruments"))) {
 
                             // Només entra aquí si el text no comença amb cap d’aquests prefixos
                             long tick = event.getTick();
-                            int col = (int) (tick / ticksPerCol);
+                            int col = mc.col(tick);
 
                             // Guardar al mapa de missatges
                             if (this.messages.containsKey(col)) {
@@ -945,7 +840,7 @@ public class MyMidiScore extends MyExercise {
         if (this.controller.getMyLyrics() != null) {
             this.controller.getMyLyrics().getLyricsByTrack().entrySet()
                 .removeIf(e -> {
-                    MyTrack t = this.controller.getMixer().getTrackFromId(e.getKey());
+                    MyTrack t = this.controller.getMixer().getTrackFromId(MyLyrics.pistaDe(e.getKey()));
                     return t == null || t.isDeleted();
                 });
         }
@@ -995,56 +890,10 @@ public class MyMidiScore extends MyExercise {
     }
 
     /**
-     * [CA] Desa la partitura actual en un fitxer MIDI (format 1). Genera la
-     * pista 0 de capçalera (tempo, compàs, tonalitat, metadades, acords,
-     * lletra, changeMap) i una pista MIDI per a cada track del mixer amb les
-     * notes NOTE_ON/OFF corresponents.
-     * <p>
-     * [EN] Saves the current score to a MIDI file (format 1). Generates
-     * track 0 header (tempo, time signature, key, metadata, chords, lyrics,
-     * changeMap) and one MIDI track per mixer track with the corresponding
-     * NOTE_ON/OFF events.
-     * <p>
-     * [CA] Escriu un {@code PROGRAM_CHANGE} a la primera nota de <b>cada</b>
-     * pista no percussiva. És imprescindible: en carregar és l'única font del
-     * {@code displayOffset}, que ja no es desa. El bucle recorre columnes, no
-     * pistes, o sigui que les pistes hi surten barrejades i cal portar el
-     * compte de quines ja en tenen ({@code pcEscrit}).
-     * <p>
-     * [EN] Writes a {@code PROGRAM_CHANGE} at the first note of <b>every</b>
-     * non-drum track. This is essential: on load it is the only source of the
-     * {@code displayOffset}, which is no longer stored. The loop runs over
-     * columns, not tracks, so tracks appear interleaved and it must track which
-     * ones already have one ({@code pcEscrit}).
-     *
-     * @param filePath           [CA] ruta de sortida del fitxer MIDI /
-     *                           [EN] output path for the MIDI file
-     * @param saveChordMidiTrack [CA] true per escriure també les NOTES de la pista
-     *                           d'acords. Els símbols de la franja d'acords i les
-     *                           dades de la pista (instrument, canal, volum) es
-     *                           desen sempre: són partitura, no una exportació.
-     *                           Les notes són una còpia de l'acompanyament per a
-     *                           qui obri el fitxer amb un altre programa; en
-     *                           tornar-lo a carregar aquí no es llegeixen, perquè
-     *                           la pista va marcada amb el seu id especial i els
-     *                           símbols ja les tornen a generar /
-     *                           [EN] true to also write the NOTES of the chord
-     *                           track. The chord symbols and the track's own data
-     *                           (instrument, channel, volume) are always saved.
-     *                           The notes are a copy of the accompaniment for
-     *                           other programs; loading the file back here skips
-     *                           them, because the track carries its special id
-     *                           and the symbols regenerate them anyway
-     */
-    public void saveMidiScore(String filePath, boolean saveChordMidiTrack) {
-        saveMidiScore(filePath, saveChordMidiTrack, Collections.emptySet());
-    }
-
-    /**
-     * [CA] Com {@link #saveMidiScore(String, boolean)}, però a més de les pistes
+     * [CA] Compon la seqüència MIDI de la partitura; a més de les pistes
      * visibles desa les notes de les pistes amagades que s'indiquen.
      * <p>
-     * [EN] Like {@link #saveMidiScore(String, boolean)}, but besides the visible
+     * [EN] Composes the MIDI sequence of the score; besides the visible
      * tracks it also saves the notes of the given hidden tracks.
      *
      * <p>
@@ -1073,7 +922,7 @@ public class MyMidiScore extends MyExercise {
      *                      [EN] ids of hidden tracks to save anyway (including
      *                      the chord or drums track id)
      */
-    public void saveMidiScore(String filePath, boolean saveChordMidiTrack, Set<Integer> extraTrackIds) {
+    public Sequence composeSequence(boolean saveChordMidiTrack, Set<Integer> extraTrackIds) {
         // Pistes que ja tenen el seu PROGRAM_CHANGE escrit. Ha de ser una per pista i
         // no un sol booleà: el bucle de desat va per columnes, o sigui que les pistes
         // hi surten barrejades, i en carregar el PROGRAM_CHANGE és l'única font del
@@ -1082,18 +931,19 @@ public class MyMidiScore extends MyExercise {
         // nNotes es desa a cada pista: que digui el que hi ha de debò a la graella
         // i no el que hagin deixat els increments.
         this.refreshTrackNoteCounts();
-        this.ticksPerQuarter = SoundWithMidi.DEFAULT_TICKS_PER_QUARTER;
-        // Crear la seqüència amb format 1 i la resolució de la partitura
+        // La resolució surt de les columnes, perquè una columna sigui sempre un nombre
+        // sencer de ticks i una negra del compàs, una negra del MIDI.
+        int beatFigureInicial = initialBeatFigure();
         Sequence sequence = null;
         try {
-            sequence = new Sequence(Sequence.PPQ, (int) ticksPerQuarter);
+            sequence = new Sequence(Sequence.PPQ,
+                    TICKS_PER_COL * MidiColumnes.colsNegra(Settings.getnColsQuarter(), beatFigureInicial));
         } catch (InvalidMidiDataException e) {
-            e.printStackTrace();
-            return;
+            throw new IllegalStateException(e);
         }
 
         // Escala columna → tick
-        int ticksPerCol = getTicksPerCol();
+        int ticksPerCol = TICKS_PER_COL;
 
         // Pista 0: capçalera (tempo, compàs, tonalitat)
         Track metaTrack = sequence.createTrack();
@@ -1101,8 +951,10 @@ public class MyMidiScore extends MyExercise {
 
         // Prepara el key signature meta-event per replicar-lo a totes les pistes
         // (MuseScore ignora el conductor track 0 per a la tonalitat).
-        int ksKeyIndex = ToneRange.getKeySignatureIndex(this.midiKey, this.scaleMode);
-        int ksScale = (this.scaleMode == 'M') ? 0 : 1;
+        ScoreChange inicial = getEffectiveChange(0);
+        char ksMode = inicial.scaleMode != null ? inicial.scaleMode : this.scaleMode;
+        int ksKeyIndex = ToneRange.getKeySignatureIndex(inicial.midiKey != null ? inicial.midiKey : this.midiKey, ksMode);
+        int ksScale = (ksMode == 'M') ? 0 : 1;
         byte[] ksDataShared = new byte[]{(byte) ksKeyIndex, (byte) ksScale};
 
         // Crear pistes per a cada pista del mixer
@@ -1222,7 +1074,7 @@ public class MyMidiScore extends MyExercise {
                             Track track = trackMap.get(trackIndex);
                             if (col > getLastColWritten()) {
                                 throw new IllegalArgumentException(
-                                        "MyMidiScore::saveMidiScore() col = " + col + " > lastColWritten = " + getLastColWritten());
+                                        "MyMidiScore::composeSequence() col = " + col + " > lastColWritten = " + getLastColWritten());
                             }
                             if (track != null) {
                                 if (channel != 9 && !pcEscrit.contains(trackIndex)) {
@@ -1337,7 +1189,8 @@ public class MyMidiScore extends MyExercise {
             Chord chord = entry.getValue();
             if (chord != null && chord.isValidChord()) {
                 long tick = (long) col * ticksPerCol;
-                String chordText = "CHORD:" + chord.basicString() + " " + chord.getInfo() + "::" + chord.getNCols(); // prefix distintiu
+                String chordText = "CHORD:" + chord.basicString()
+                        + (chord.getShape() == null ? "" : " " + chord.getInfo()) + "::" + chord.getNCols(); // prefix distintiu
 
                 MetaMessage textMsg = new MetaMessage();
                 byte[] data = null;
@@ -1352,28 +1205,9 @@ public class MyMidiScore extends MyExercise {
                     e.printStackTrace();
                 }
                 metaTrack.add(new MidiEvent(textMsg, tick));
-                // Deso també el nom de l'acord al text 0x01 per al MuseScore i companyia:
-                // en el format que s'estigui veient ara, en una sola línia
-                // (arrel[baix;acord;extensions]). Aquest text no es torna a llegir en
-                // carregar: el que es llegeix és el CHORD: de dalt.
-                textMsg = new MetaMessage();
-                String nomVisible = null;
-                if (controller.getMyChordSymbolLine() != null) {
-                    nomVisible = ChordSymbols.chordToHorizontalLine(chord,
-                            controller.getMyChordSymbolLine().getDisplayFormat());
-                }
-                if (nomVisible == null) nomVisible = chord.basicString();
-                try {
-                    data = nomVisible.getBytes("UTF-8");
-                } catch (UnsupportedEncodingException e) {
-                    e.printStackTrace();
-                }
-                try {
-                    textMsg.setMessage(0x01, data, data.length);
-                } catch (InvalidMidiDataException e) {
-                    e.printStackTrace();
-                }
-                metaTrack.add(new MidiEvent(textMsg, tick));
+                // I prou: cap text visible (0x01) amb el nom de l'acord. Els altres programes
+                // el prenen per lletra; al MuseScore, fins i tot tapava la lletra de debò.
+                // Per passar-hi acords hi ha el .mxl, on van com a símbols.
             }
         }
 
@@ -1381,7 +1215,8 @@ public class MyMidiScore extends MyExercise {
         MyLyrics lyrics = controller.getMyLyrics();
         if (lyrics != null) {
             for (Map.Entry<Integer, List<MyLyrics.LyricSegment>> entry : lyrics.getLyricsByTrack().entrySet()) {
-                int lTrackId = entry.getKey();
+                int lTrackId = MyLyrics.pistaDe(entry.getKey());
+                int lEstrofa = MyLyrics.estrofaDe(entry.getKey());
                 MyTrack lMxTrackCheck = controller.getMixer().getTrackFromId(lTrackId);
                 if (lMxTrackCheck == null || lMxTrackCheck.isDeleted()) continue;
                 for (MyLyrics.LyricSegment seg : entry.getValue()) {
@@ -1391,14 +1226,15 @@ public class MyMidiScore extends MyExercise {
                     // només si el track té notes (evita confusió en lectors externs com MuseScore).
                     Track lMidiTrack = trackMap.get(lTrackId);
                     MyTrack mxTrack = controller.getMixer().getTrackFromId(lTrackId);
-                    if (lMidiTrack != null && mxTrack != null && !mxTrack.isEmpty()) {
+                    if (lEstrofa == 1 && lMidiTrack != null && mxTrack != null && !mxTrack.isEmpty()) {
                         MetaMessage lyricMsg = new MetaMessage();
                         byte[] ld = seg.text.getBytes(StandardCharsets.UTF_8);
                         try { lyricMsg.setMessage(0x05, ld, ld.length); lMidiTrack.add(new MidiEvent(lyricMsg, tick)); }
                         catch (InvalidMidiDataException e) { e.printStackTrace(); }
                     }
                     // Format propi (0x7F) al metaTrack per reload fidel
-                    String lyricMeta = "LYRIC:track=" + lTrackId + "::col=" + seg.col + "::text=" + seg.text;
+                    String lyricMeta = "LYRIC:track=" + lTrackId + "::col=" + seg.col
+                            + (lEstrofa > 1 ? "::verse=" + lEstrofa : "") + "::text=" + seg.text;
                     MetaMessage lyricMetaMsg = new MetaMessage();
                     byte[] lmd = lyricMeta.getBytes(StandardCharsets.UTF_8);
                     try { lyricMetaMsg.setMessage(0x7F, lmd, lmd.length); metaTrack.add(new MidiEvent(lyricMetaMsg, tick)); }
@@ -1412,24 +1248,9 @@ public class MyMidiScore extends MyExercise {
         for (java.util.Map.Entry<Integer, MyGridScore.ScoreChange> entry : changeMap.entrySet()) {
             int cmCol = entry.getKey();
             MyGridScore.ScoreChange csc = entry.getValue();
-            StringBuilder sbCm = new StringBuilder("CHANGEMAP:col=").append(cmCol);
-            if (csc.tempo != null)         sbCm.append("::tempo=").append(csc.tempo);
-            if (csc.midiKey != null)       sbCm.append("::midiKey=").append(csc.midiKey);
-            if (csc.scaleMode != null)     sbCm.append("::scaleMode=").append(csc.scaleMode);
-            if (csc.nBeatsMeasure != null) sbCm.append("::nBeatsMeasure=").append(csc.nBeatsMeasure);
-            if (csc.beatFigure != null)    sbCm.append("::beatFigure=").append(csc.beatFigure);
-            if (csc.nColsQuarter != null)  sbCm.append("::nColsQuarter=").append(csc.nColsQuarter);
-            if (csc.nMeasuresCam  != null)  sbCm.append("::nMeasuresCam=").append(csc.nMeasuresCam);
-            if (csc.measurePhase  != null)  sbCm.append("::measurePhase=").append(csc.measurePhase);
-            if (csc.colInBeatPhase != null) sbCm.append("::colInBeatPhase=").append(csc.colInBeatPhase);
-            for (java.util.Map.Entry<Integer, Integer> ve : csc.trackVelocities.entrySet()) {
-                sbCm.append("::vel:").append(ve.getKey()).append("=").append(ve.getValue());
-            }
-            for (java.util.Map.Entry<Integer, Integer> ie : csc.trackInstruments.entrySet()) {
-                sbCm.append("::instr:").append(ie.getKey()).append("=").append(ie.getValue());
-            }
+            if (csc == null || csc.isEmpty()) continue;
             long cmTick = (long) cmCol * ticksPerCol;
-            byte[] cmData = sbCm.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            byte[] cmData = csc.toMeta(cmCol).getBytes(java.nio.charset.StandardCharsets.UTF_8);
             MetaMessage cmMsg = new MetaMessage();
             try { cmMsg.setMessage(0x7F, cmData, cmData.length); } catch (InvalidMidiDataException e) { e.printStackTrace(); }
             metaTrack.add(new MidiEvent(cmMsg, cmTick));
@@ -1448,18 +1269,13 @@ public class MyMidiScore extends MyExercise {
             track.add(new MidiEvent(end, lastTick + 1));
         }
         
-        MyTrack chrtr = this.controller.getMixer().getChordTrack();
+        return sequence;
+    }
 
-        // Escriure el fitxer MIDI
-        File midiFile = new File(filePath);
-        try {
-            MidiSystem.write(sequence, 1, midiFile); // format 1
-        } catch (IOException e) {
-            JOptionPane.showMessageDialog(null, "Cannot save " + midiFile);
-        }
-        if (LOCAL_VERBOSE) {
-            System.out.println("Fitxer MIDI desat a: " + filePath);
-        }
+    /** [CA] La figura del compàs del començament, no la de la posició actual. / [EN] Beat figure at column 0. */
+    private int initialBeatFigure() {
+        Integer f = getEffectiveChange(0).beatFigure;
+        return f != null ? f : this.beatFigure;
     }
 
     /**
@@ -1501,19 +1317,14 @@ public class MyMidiScore extends MyExercise {
      * <p>
      * <b>Del compàs només n'aplica el numerador</b> ({@code setNumBeatsMeasure},
      * dividit per 3 en compassos de corxeres): <b>no toca {@code beatFigure}</b>.
-     * Com que {@code tickLengthToNCols()} converteix durades amb
-     * {@code nColsBeat * beatFigure / 4}, deixar-lo sense actualitzar feia que
-     * les notes dels MIDI externs sortissin escalades. Qui fixa el
+     * Qui fixa el
      * {@code beatFigure} és {@code applyInitialMetaFromSequence}, que s'executa
      * abans; aquest mètode s'executa després i el seu numerador preval, que és
      * el que interessa per als compassos compostos.
      * <p>
      * <b>Only the numerator of the time signature is applied</b>
      * ({@code setNumBeatsMeasure}, divided by 3 for eighth-note meters):
-     * <b>{@code beatFigure} is left untouched</b>. Since
-     * {@code tickLengthToNCols()} converts durations with
-     * {@code nColsBeat * beatFigure / 4}, leaving it stale made notes from
-     * external MIDI files come out scaled. {@code beatFigure} is set by
+     * <b>{@code beatFigure} is left untouched</b>. {@code beatFigure} is set by
      * {@code applyInitialMetaFromSequence}, which runs first; this method runs
      * afterwards and its numerator wins, which is what compound meters need.
      *
@@ -1586,13 +1397,13 @@ public class MyMidiScore extends MyExercise {
                         // CHANGEMAP text) tinguin nBeatsMeasure visible a la chord line
                         // i al diàleg de compàs. El CHANGEMAP (si n'hi ha) s'analitza
                         // DESPRÉS i sobreescriu via mergeFrom si cal.
-                        int tpCol = getTicksPerCol();
-                        int tsCol = (tpCol > 0) ? (int)(event.getTick() / tpCol) : 0;
+                        int tsCol = columnes.col(event.getTick());
                         java.util.TreeMap<Integer, MyGridScore.ScoreChange> cm = this.getChangeMap();
                         MyGridScore.ScoreChange tsSC = cm.get(tsCol);
                         if (tsSC == null) { tsSC = new MyGridScore.ScoreChange(); cm.put(tsCol, tsSC); }
                         if (tsSC.nBeatsMeasure == null) tsSC.nBeatsMeasure = numerator;
                         if (tsSC.beatFigure    == null) tsSC.beatFigure    = denominator;
+                        tsSC.nColsBeat = MidiColumnes.colsTemps(Settings.getnColsQuarter(), tsSC.beatFigure);
                         if (LOCAL_VERBOSE) {
                             System.out.println("Time Signature: " + timeSignature);
                         }
@@ -1660,8 +1471,7 @@ public class MyMidiScore extends MyExercise {
                             // No s'aplica: loadScore llegeix nMeasuresCam del CHANGEMAP (format nou).
                             // Si el fitxer no té CHANGEMAP amb nMeasuresCam, s'usa el defecte (4).
                         } else if (text.startsWith("nColsQuarter=")) {
-                            Settings.setnColsQuarter(Integer.parseInt(text.substring(13)));
-                            Settings.updateNColsBeat();
+                            // MidiColumnes ja ha passat el fitxer a les columnes d'ara.
                         } else //                        {
                         //                            for (int tr = 0; tr < tracks.length; tr++) {
                         //                                if (text.startsWith("channels" + tr)) {
@@ -1763,8 +1573,16 @@ public class MyMidiScore extends MyExercise {
     public void buildMidiHeader(Track metaTrack) {
 //        try {
         // --- Tempo ---
-        int tempoBPM = MyTempo.getTempo();
-        int tempoMPQN = 60000000 / tempoBPM;
+        // Els valors del començament, no els de la posició actual. El tempo va en negres.
+        ScoreChange inicial = getEffectiveChange(0);
+        int q = Settings.getnColsQuarter();
+        int denominator = initialBeatFigure();
+        int numerator = inicial.nBeatsMeasure != null ? inicial.nBeatsMeasure : this.getNumBeatsMeasure();
+        int midiKey = inicial.midiKey != null ? inicial.midiKey : this.midiKey;
+        char scaleMode = inicial.scaleMode != null ? inicial.scaleMode : this.scaleMode;
+        double tempoBPM = inicial.tempo != null ? inicial.tempo : MyTempo.getTempo();
+        int tempoMPQN = (int) Math.round(60000000.0 * MidiColumnes.colsNegra(q, denominator)
+                / (MidiColumnes.colsTemps(q, denominator) * tempoBPM));
         byte[] tempoData = new byte[]{
             (byte) ((tempoMPQN >> 16) & 0xFF),
             (byte) ((tempoMPQN >> 8) & 0xFF),
@@ -1779,8 +1597,6 @@ public class MyMidiScore extends MyExercise {
         metaTrack.add(new MidiEvent(tempoMsg, 0));
 
         // --- Time Signature ---
-        int numerator = this.getNumBeatsMeasure();
-        int denominator = this.getBeatFigure();
         if (denominator == 8) numerator*=3;
         byte[] tsData = new byte[]{
             (byte) numerator,
@@ -1797,8 +1613,8 @@ public class MyMidiScore extends MyExercise {
 
         // --- Key Signature ---
 //        int keyIndex = ToneRange.getKeySignatureIndex(this.midiKey-12*ToneRange.getOctavesUp(), this.scaleMode);
-        int keyIndex = ToneRange.getKeySignatureIndex(this.midiKey, this.scaleMode);
-        int scale = (this.scaleMode == 'M') ? 0 : 1;
+        int keyIndex = ToneRange.getKeySignatureIndex(midiKey, scaleMode);
+        int scale = (scaleMode == 'M') ? 0 : 1;
         byte[] ksData = new byte[]{(byte) keyIndex, (byte) scale};
         MetaMessage ksMsg = new MetaMessage();
         try {
@@ -1846,8 +1662,8 @@ public class MyMidiScore extends MyExercise {
                 addTextMeta(metaTrack, "choice=" + Arrays.toString(this.choice.getChoiceList().toArray()));
                 addTextMeta(metaTrack, "choiceExtended=" + this.choice.isExtendedToFullRange());
             }
-            addTextMeta(metaTrack, "midiKey=" + this.midiKey);
-            addTextMeta(metaTrack, "scaleMode=" + this.scaleMode);
+            addTextMeta(metaTrack, "midiKey=" + midiKey);
+            addTextMeta(metaTrack, "scaleMode=" + scaleMode);
             addTextMeta(metaTrack, "usePentagramaStrips=" + this.usePentagramaStrips);
             addTextMeta(metaTrack, "noteDisplayMode=" + this.noteDisplayMode);
             addTextMeta(metaTrack, "fitAnacrusis=" + this.fitAnacrusis);
@@ -1855,7 +1671,8 @@ public class MyMidiScore extends MyExercise {
             addTextMeta(metaTrack, "useScreenKeyboardRight=" + this.useScreenKeyboardRight);
 //            addTextMeta(metaTrack, "showMutted=" + this.showMutted);
 //            addTextMeta(metaTrack, "delay=" + this.delay);
-            addTextMeta(metaTrack, "nColsQuarter=" + Settings.getnColsQuarter());
+            addTextMeta(metaTrack, "nColsQuarter=" + q);
+            addTextMeta(metaTrack, MidiColumnes.TICKS_PER_COL + TICKS_PER_COL);
 //            int ntr = 0;
 //            for (int tr = 0; tr < this.controller.getMixer().getnTracks(); tr++) {
 //                if (this.controller.getMixer().isTrackVisible(tr)) {
@@ -1940,9 +1757,8 @@ public class MyMidiScore extends MyExercise {
      * de programes hi posen el compàs i la tonalitat: no s'arribaven a llegir
      * mai. Segon, el {@code case 0x58} del bucle desxifrava el compàs però no
      * l'aplicava enlloc, de manera que {@code beatFigure} conservava el valor
-     * de la partitura anterior. Com que {@code tickLengthToNCols()} converteix
-     * durades amb {@code nColsBeat * beatFigure / 4}, un beatFigure massa gran
-     * allargava totes les notes proporcionalment.
+     * de la partitura anterior. (Els ticks es converteixen a columnes a
+     * {@code MidiColumnes}, que ja mira el compàs pel seu compte.)
      * <p>
      * [EN] Applies the file's initial time signature (0x58) and key signature
      * (0x59) before any note is processed, scanning ALL tracks.
@@ -1951,10 +1767,8 @@ public class MyMidiScore extends MyExercise {
      * track, which is exactly where MuseScore and most programs put the time
      * and key signatures: they were never read. Second, the loop's
      * {@code case 0x58} decoded the time signature but applied it nowhere, so
-     * {@code beatFigure} kept the previous score's value. Since
-     * {@code tickLengthToNCols()} converts durations with
-     * {@code nColsBeat * beatFigure / 4}, a too-large beatFigure stretched
-     * every note proportionally.
+     * {@code beatFigure} kept the previous score's value. (Ticks
+     * are converted to columns by {@code MidiColumnes}, on its own.)
      *
      * @param tracks [CA] pistes de la seqüència / [EN] tracks of the sequence
      */
@@ -2073,9 +1887,9 @@ public class MyMidiScore extends MyExercise {
     private void processNoteOff(long key, long tick) {
         NoteInfo noteInfo = activeNotes.remove(key);
         if (noteInfo != null) {
-            long duradaTicks = tick - noteInfo.getStartTick();
-            int ncols = Math.max(1, tickLengthToNCols(duradaTicks));
-            setCurrentWriteCol(tickToCol(noteInfo.getStartTick()));
+            int inici = columnes.col(noteInfo.getStartTick());
+            int ncols = Math.max(1, columnes.col(tick) - inici);
+            setCurrentWriteCol(inici);
             int chan = noteInfo.getChannel();
             if (chan == 9) {
                 int drumRow = 81 - noteInfo.getPitch();
@@ -2091,41 +1905,6 @@ public class MyMidiScore extends MyExercise {
                 placeNote(rectifiedPitch, ncols, false, false, chan, noteInfo.getTrack(), noteInfo.getVelocity());
             }
         }
-    }
-
-    // Processar NOTE_OFF o NOTE_ON amb velocitat 0: calcular la durada i col·locar la nota a la graella
-    private void processNoteOff_old(int key, long tick) {
-        NoteInfo noteInfo = activeNotes.remove(key);
-        if (noteInfo != null) {
-            long duradaTicks = tick - noteInfo.getStartTick(); // + 1;  // Calcular la durada en ticks
-            int ncols = tickLengthToNCols(duradaTicks);
-            setCurrentWriteCol(tickToCol(noteInfo.getStartTick()));
-//            System.out.println("MyMidiScore::processNoteOff: " + noteInfo.getPitch() + " " +  noteInfo.getChannel()+ " " + noteInfo.getTrack()+ " " + noteInfo.getVelocity());  // Col·locar la nota a la graella
-            // if (getCurrentWriteCol()>getLastColWritten())
-//            System.out.println("MyMidiScore::processNoteOff, ncols, curWrCol=" + ncols + " " + getCurrentWriteCol());
-//            int aux = ToneRange.getOctavesUp();  // OLD: eliminat
-            placeNote(noteInfo.getPitch(), ncols, false, false, noteInfo.getChannel(), noteInfo.getTrack(), noteInfo.getVelocity());  // Col·locar la nota a la graella
-//            this.controller.getMixer().getCurrentTrack().oneNoteMore();
-        }
-    }
-
-    private int tickToCol(long tick) {
-        int col = (int) Math.floor((tick - this.firstTick) / getTicksPerCol());
-        return col;
-    }
-
-    private int tickLengthToNCols(long length) {
-        int ncols;
-        int nColsQuarter = Settings.getnColsBeat() * this.beatFigure / 4;
-        ncols = (int) (length * nColsQuarter / this.ticksPerQuarter);  // Ajustar segons la conversió a columnes        
-        return ncols;
-    }
-
-    private int getTicksPerCol() {
-        int nColsQuarter = Settings.getnColsBeat() * this.beatFigure / 4;
-        int tpc = (int) this.ticksPerQuarter / nColsQuarter;
-        return tpc;
-
     }
 
     // Classe per emmagatzemar la informació de les notes actives

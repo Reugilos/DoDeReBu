@@ -127,9 +127,9 @@ public class Settings {
     public static final int DEFAULT_NMEASURES_CAM  = 4;
     public static final double KEY_WIDTH_REDUCTION = 0.67; // ràtio XiloKey vs Slides: les tecles ocupen el 67% del teclat i els slides el 33%
     private static final int DEFAULT_NBEATS_MEASURE = 4;
-    private static final int DEFAULT_NCOLS_QUARTER  = 12;
+    private static final int DEFAULT_NCOLS_QUARTER  = 24;
     private static final int DEFAULT_BEAT_FIGURE    = 4;   // denominador compàs (4 = negra)
-    private static final int DEFAULT_NCOLS_SCORE    = 12000;
+    private static final int DEFAULT_NCOLS_SCORE    = 24000;
 
     // ── Escales per defecte ───────────────────────────────────────────────
     public static final Integer[] DEFAULT_CHOICE =
@@ -186,6 +186,14 @@ public class Settings {
         nMeasuresCam = Integer.parseInt(AppConfig.get().get("nMeasuresCam", "" + DEFAULT_NMEASURES_CAM));
         nColsQuarter = Integer.parseInt(AppConfig.get().get("nColsQuarter", "" + DEFAULT_NCOLS_QUARTER));
         nColsScore   = Integer.parseInt(AppConfig.get().get("nColsScore",   "" + DEFAULT_NCOLS_SCORE));
+        if (nColsQuarter < DEFAULT_NCOLS_QUARTER) {
+            // Un config d'abans, amb 12 columnes per negra: la mateixa llargada en temps, amb les
+            // columnes d'ara. Els fitxers desats amb 12 es converteixen en obrir-los.
+            nColsScore = Math.max(nColsScore, nColsScore * DEFAULT_NCOLS_QUARTER / Math.max(1, nColsQuarter));
+            nColsQuarter = DEFAULT_NCOLS_QUARTER;
+            AppConfig.get().set("nColsQuarter", "" + nColsQuarter);
+            AppConfig.get().set("nColsScore", "" + nColsScore);
+        }
         nBeatsMeasure = DEFAULT_NBEATS_MEASURE;
         beatFigure   = DEFAULT_BEAT_FIGURE;
         nColsBeat    = nColsQuarter;
@@ -513,7 +521,7 @@ public class Settings {
     public static void setScreenPixelDimensions(int w, int h) {
         screenPixelWidth  = w;
         screenPixelHeight = h;
-        Dimension monitor = Toolkit.getDefaultToolkit().getScreenSize();
+        Dimension monitor = midaDePantalla();
         screenWidthRatio  = w / monitor.getWidth();
         screenHeightRatio = h / monitor.getHeight();
     }
@@ -531,7 +539,22 @@ public class Settings {
     public static double getScreenWidth() {
         return screenPixelWidth > 0
                 ? screenPixelWidth
-                : Toolkit.getDefaultToolkit().getScreenSize().getWidth() * screenWidthRatio;
+                : midaDePantalla().getWidth() * screenWidthRatio;
+    }
+
+    /** Mida de la pantalla, llegida un sol cop: vegeu {@link #midaDePantalla()}. */
+    private static java.awt.Dimension midaDePantalla;
+
+    /**
+     * [CA] La mida de la pantalla. Preguntar-la al sistema és lent, i mentre la
+     * finestra encara no té mida es fa servir a cada cel·la que es dibuixa: era gairebé
+     * tot el temps d'arrencar.
+     * [EN] The screen size, asked once: it is a slow system call used for every cell
+     * drawn before the window has a size of its own.
+     */
+    private static java.awt.Dimension midaDePantalla() {
+        if (midaDePantalla == null) midaDePantalla = Toolkit.getDefaultToolkit().getScreenSize();
+        return midaDePantalla;
     }
 
     /**
@@ -547,7 +570,7 @@ public class Settings {
     public static double getScreenHeight() {
         return screenPixelHeight > 0
                 ? screenPixelHeight
-                : Toolkit.getDefaultToolkit().getScreenSize().getHeight() * screenHeightRatio;
+                : midaDePantalla().getHeight() * screenHeightRatio;
     }
 
     // ── Layout derivat: columnes ──────────────────────────────────────────

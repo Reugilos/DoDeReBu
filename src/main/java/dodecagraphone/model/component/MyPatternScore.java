@@ -18,6 +18,8 @@ import dodecagraphone.model.sound.SoundWithMidi;
 import dodecagraphone.note.MyNote;
 import dodecagraphone.ui.Settings;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import javax.sound.midi.MidiMessage;
 
 /**
@@ -176,6 +178,38 @@ public class MyPatternScore extends MyGridScore {
     }
 
     /**
+     * [CA] La primera columna amb música i la que ve després de l'última: notes (no les de
+     * l'acompanyament), acords i lletra.
+     * [EN] First column with music and the one after the last: notes, chords and lyrics.
+     */
+    public int[] contentRange() {
+        int ini = Integer.MAX_VALUE, fi = computeNoteEndCol();
+        int chordTrackId = controller.getMixer().getChordTrackId();
+        for (int col = 0; col < fi && ini == Integer.MAX_VALUE; col++) {
+            for (int row = 0; row < nKeys; row++) {
+                MyGridSquare sq = getGridSquare(row, col);
+                if (sq == null) continue;
+                for (MyGridSquare.SubSquare note : sq.getPoliNotes()) {
+                    if (note.getTrack() != chordTrackId) ini = Math.min(ini, col);
+                }
+            }
+        }
+        for (Integer k : chordSymbolLine.keySet()) {
+            ini = Math.min(ini, k);
+            fi = Math.max(fi, k + 1);
+        }
+        if (controller.getMyLyrics() != null) {
+            for (List<MyLyrics.LyricSegment> l : controller.getMyLyrics().getLyricsByTrack().values()) {
+                for (MyLyrics.LyricSegment x : l) {
+                    ini = Math.min(ini, x.col);
+                    fi = Math.max(fi, x.col + 1);
+                }
+            }
+        }
+        return new int[]{ini == Integer.MAX_VALUE ? 0 : ini, fi};
+    }
+
+    /**
      * [CA] Retorna la columna just després del NOTE_OFF de l'última nota en
      * qualsevol track que no sigui el track d'acords.
      * <p>
@@ -294,6 +328,12 @@ public class MyPatternScore extends MyGridScore {
             endOfScore = Math.max(noteEnd, playCol + 1);
         } else {
             endOfScore = noteEnd;
+        }
+        // Una repetició o un final marcat més enllà de l'última nota també és contingut.
+        if (endOfScore > 0) {
+            for (Map.Entry<Integer, ScoreChange> e : getChangeMap().entrySet()) {
+                if (!e.getValue().repeats.isEmpty()) endOfScore = Math.max(endOfScore, e.getKey());
+            }
         }
 
         int colsPerMeasure = Settings.getnColsBeat() * getNumBeatsMeasure();

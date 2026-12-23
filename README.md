@@ -15,6 +15,10 @@ ser fixos (cada nom és sempre el mateix so; és l'opció per defecte) o de do m
   moure, dividir), desfer/refer complet i selecció/còpia/enganxament de patrons.
 - Lectura i escriptura de fitxers MIDI, amb marques de tempo, tonalitat, compàs i
   volum integrades a la partitura.
+- Lectura i escriptura de MusicXML comprimit (`.mxl`), compatible amb MuseScore:
+  tracks, acords com a símbols, lletra amb estrofes i repeticions.
+- Marques de repetició (caselles, D.C., D.S., coda, Fine) que la reproducció
+  segueix, amb un detector automàtic de repeticions.
 - Línia d'acords i línia de lletra sincronitzades amb la graella.
 - Exportació a PDF i SVG ("dodecagrames").
 - Més de vuitanta exercicis d'entrenament auditiu (DoDeReBu, entrenament general
@@ -72,6 +76,10 @@ between them with the Absolut / Mobile button.
   full undo/redo, and pattern selection/copy/paste.
 - MIDI file reading and writing, with tempo, key, time-signature, and volume
   marks embedded in the score.
+- Compressed MusicXML (`.mxl`) reading and writing, compatible with MuseScore:
+  tracks, chords as symbols, lyrics with verses, and repeats.
+- Repeat marks (endings, D.C., D.S., coda, Fine) followed by playback, with an
+  automatic repeat detector.
 - Chord-symbol line and lyrics line synchronized with the grid.
 - PDF and SVG export ("dodecagrams").
 - Over eighty ear-training exercises (DoDeReBu, general ear training, and jazz):
@@ -131,6 +139,10 @@ Absoluto / Móvil.
   mover, dividir), deshacer/rehacer completo y selección/copia/pegado de patrones.
 - Lectura y escritura de archivos MIDI, con marcas de tempo, tonalidad, compás y
   volumen integradas en la partitura.
+- Lectura y escritura de MusicXML comprimido (`.mxl`), compatible con MuseScore:
+  pistas, acordes como símbolos, letra con estrofas y repeticiones.
+- Marcas de repetición (casillas, D.C., D.S., coda, Fine) que la reproducción
+  sigue, con un detector automático de repeticiones.
 - Línea de acordes y línea de letra sincronizadas con la cuadrícula.
 - Exportación a PDF y SVG ("dodecagramas").
 - Más de ochenta ejercicios de entrenamiento auditivo (DoDeReBu, entrenamiento

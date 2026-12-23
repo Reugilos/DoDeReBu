@@ -18,6 +18,7 @@ Id;Name;IsToggle;Row;Col;TextOn;TextOff;TipText;IsActive
 10;TempoButton;B;6;3;;;buttonLayout.TempoButton.tipText;On
 11;TransposeUpButton;B;7;1;buttonLayout.TransposeUpButton.textOn;;buttonLayout.TransposeUpButton.tipText;On
 12;TransposeDownButton;B;7;2;buttonLayout.TransposeDownButton.textOn;;buttonLayout.TransposeDownButton.tipText;On
+45;RepeatButton;B;7;3;buttonLayout.RepeatButton.textOn;;buttonLayout.RepeatButton.tipText;On
 19;NextKeyButton;B;8;1;buttonLayout.NextKeyButton.textOn;;buttonLayout.NextKeyButton.tipText;On
 20;PrevKeyButton;B;8;2;buttonLayout.PrevKeyButton.textOn;;buttonLayout.PrevKeyButton.tipText;On
 21;ResetKeyButton;B;8;3;;;buttonLayout.ResetKeyButton.tipText;On

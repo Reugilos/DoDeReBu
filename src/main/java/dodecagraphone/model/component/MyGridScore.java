@@ -7,6 +7,7 @@ package dodecagraphone.model.component;
 
 import dodecagraphone.MyController;
 import dodecagraphone.model.MyChoice;
+import dodecagraphone.model.RepeatMarks;
 import dodecagraphone.model.ToneRange;
 import dodecagraphone.model.sound.BackgroundChordPlayer;
 import dodecagraphone.model.chord.Chord;
@@ -237,6 +238,67 @@ public class MyGridScore extends MyComponent {
         public final Map<Integer, Integer> trackVelocities = new HashMap<>();
         /** Instrument (programa GM) per pista a partir d'aquesta columna. / Instrument (GM program) per track from this column on. */
         public final Map<Integer, Integer> trackInstruments = new HashMap<>();
+        /** Marques de repetició d'aquesta columna ({@link dodecagraphone.model.RepeatMarks}). No canvien
+         *  res en reproduir: la música ja és desplegada. / Repeat marks; no effect on playback. */
+        public final java.util.TreeSet<String> repeats = dodecagraphone.model.RepeatMarks.newSet();
+
+        /**
+         * [CA] L'entrada en el format de persistència ({@code CHANGEMAP:col=…::tempo=…}).
+         * [EN] The entry in its persistence format.
+         */
+        public String toMeta(int col) {
+            StringBuilder sb = new StringBuilder("CHANGEMAP:col=").append(col);
+            if (tempo != null)          sb.append("::tempo=").append(tempo);
+            if (midiKey != null)        sb.append("::midiKey=").append(midiKey);
+            if (scaleMode != null)      sb.append("::scaleMode=").append(scaleMode);
+            if (nBeatsMeasure != null)  sb.append("::nBeatsMeasure=").append(nBeatsMeasure);
+            if (beatFigure != null)     sb.append("::beatFigure=").append(beatFigure);
+            if (nColsQuarter != null)   sb.append("::nColsQuarter=").append(nColsQuarter);
+            if (nMeasuresCam != null)   sb.append("::nMeasuresCam=").append(nMeasuresCam);
+            if (measurePhase != null)   sb.append("::measurePhase=").append(measurePhase);
+            if (colInBeatPhase != null) sb.append("::colInBeatPhase=").append(colInBeatPhase);
+            for (Map.Entry<Integer, Integer> e : trackVelocities.entrySet())
+                sb.append("::vel:").append(e.getKey()).append("=").append(e.getValue());
+            for (Map.Entry<Integer, Integer> e : trackInstruments.entrySet())
+                sb.append("::instr:").append(e.getKey()).append("=").append(e.getValue());
+            if (!repeats.isEmpty())
+                sb.append("::rep=").append(dodecagraphone.model.RepeatMarks.format(repeats));
+            return sb.toString();
+        }
+
+        /**
+         * [CA] Llegeix un text {@code CHANGEMAP:} i omple aquesta entrada.
+         * [EN] Fills this entry from a {@code CHANGEMAP:} text.
+         *
+         * @return [CA] la columna, o -1 si no n'hi ha / [EN] the column, or -1
+         */
+        public int readMeta(String text) {
+            int col = -1;
+            for (String p : text.substring(10).split("::")) {
+                int eq = p.indexOf('=');
+                if (eq < 0) continue;
+                String k = p.substring(0, eq), v = p.substring(eq + 1);
+                if (k.equals("scaleMode")) { scaleMode = v.charAt(0); continue; }
+                if (k.equals("rep")) { repeats.addAll(dodecagraphone.model.RepeatMarks.parse(v)); continue; }
+                int n;
+                try { n = Integer.parseInt(v.trim()); } catch (NumberFormatException e) { continue; }
+                switch (k) {
+                    case "col": col = n; break;
+                    case "tempo": tempo = n; break;
+                    case "midiKey": midiKey = n; break;
+                    case "nBeatsMeasure": nBeatsMeasure = n; break;
+                    case "beatFigure": beatFigure = n; break;
+                    case "nColsQuarter": nColsQuarter = n; break;
+                    case "nMeasuresCam": nMeasuresCam = n; break;
+                    case "measurePhase": measurePhase = n; break;
+                    case "colInBeatPhase": colInBeatPhase = n; break;
+                    default:
+                        if (k.startsWith("vel:")) trackVelocities.put(Integer.parseInt(k.substring(4)), n);
+                        else if (k.startsWith("instr:")) trackInstruments.put(Integer.parseInt(k.substring(6)), n);
+                }
+            }
+            return col;
+        }
 
         /**
          * Aplica els camps no-null de {@code other} sobre aquest objecte.
@@ -256,6 +318,7 @@ public class MyGridScore extends MyComponent {
             if (other.colInBeatPhase != null) this.colInBeatPhase = other.colInBeatPhase;
             this.trackVelocities.putAll(other.trackVelocities);
             this.trackInstruments.putAll(other.trackInstruments);
+            this.repeats.addAll(other.repeats);
         }
 
         /**
@@ -293,7 +356,8 @@ public class MyGridScore extends MyComponent {
                     && java.util.Objects.equals(measurePhase, other.measurePhase)
                     && java.util.Objects.equals(colInBeatPhase, other.colInBeatPhase)
                     && trackVelocities.equals(other.trackVelocities)
-                    && trackInstruments.equals(other.trackInstruments);
+                    && trackInstruments.equals(other.trackInstruments)
+                    && repeats.equals(other.repeats);
         }
 
         /**
@@ -305,7 +369,7 @@ public class MyGridScore extends MyComponent {
                     && nColsQuarter == null && nColsBeat == null
                     && nMeasuresCam == null && measurePhase == null
                     && colInBeatPhase == null && trackVelocities.isEmpty()
-                    && trackInstruments.isEmpty();
+                    && trackInstruments.isEmpty() && repeats.isEmpty();
         }
     }
 
@@ -1815,7 +1879,7 @@ public class MyGridScore extends MyComponent {
             view.blit(g, this.getOffscreenImage(), y1, h);
 
             // Línies de beat i compàs en screen-space, amb la mateixa finestra.
-            int numCols = this.getnCols();
+            int numCols = Math.min(this.getnCols(), view.fiVisible());
             boolean[] isBeat    = new boolean[numCols + 1];
             boolean[] isMeasure = new boolean[numCols + 1];
             computeBeatMeasureLines(numCols + 1, isBeat, isMeasure);
@@ -2708,6 +2772,7 @@ public class MyGridScore extends MyComponent {
         for (ScoreChange sc : changeMap.headMap(col, true).values()) {
             result.mergeFrom(sc);
         }
+        result.repeats.clear();   // una repetició és d'una columna: no queda vigent
         return result;
     }
 
@@ -2954,152 +3019,215 @@ public class MyGridScore extends MyComponent {
     // Column insert / delete
     // =========================================================================
 
-    /** Shifts all Map entries with key >= fromCol right by +1. */
-    private <V> void shiftMapEntriesRight(Map<Integer, V> map, int fromCol) {
+    /** [CA] Mou n columnes a la dreta les entrades de col en amunt. / [EN] Shifts entries at or after col right by n. */
+    private <V> void shiftMapEntriesRight(Map<Integer, V> map, int col, int n) {
         List<Integer> keys = new ArrayList<>();
-        for (Integer k : map.keySet()) {
-            if (k >= fromCol) keys.add(k);
-        }
+        for (Integer k : map.keySet()) if (k >= col) keys.add(k);
         keys.sort(Collections.reverseOrder());
-        for (Integer k : keys) {
-            V val = map.remove(k);
-            map.put(k + 1, val);
-        }
+        for (Integer k : keys) map.put(k + n, map.remove(k));
     }
 
-    /** Removes the entry at col and shifts all entries with key > col left by 1. */
-    private <V> void shiftMapEntriesLeft(Map<Integer, V> map, int col) {
-        map.remove(col);
+    /** [CA] Treu les entrades de col a col+n-1 i corre les altres. / [EN] Drops entries in the range and shifts the rest left. */
+    private <V> void shiftMapEntriesLeft(Map<Integer, V> map, int col, int n) {
         List<Integer> keys = new ArrayList<>();
-        for (Integer k : map.keySet()) {
-            if (k > col) keys.add(k);
-        }
+        for (Integer k : map.keySet()) if (k >= col) keys.add(k);
         Collections.sort(keys);
         for (Integer k : keys) {
             V val = map.remove(k);
-            map.put(k - 1, val);
+            if (k >= col + n) map.put(k - n, val);
+        }
+    }
+
+    /** [CA] Posa una casella a la graella amb la columna al dia. / [EN] Puts a square in the grid, updating its column. */
+    private void posaCasella(int r, int c, MyGridSquare sq) {
+        grid[r][c] = sq;
+        if (sq != null) {
+            sq.scoreCol = c;
+            sq.parentFirstCol = c;
         }
     }
 
     /**
-     * Inserts an empty column at position col, shifting everything to the right.
-     * If extendLinked is true, notes spanning across the insertion point
-     * (linked continuations at col) are extended with a linked copy at the new col.
+     * [CA] Les marques de repetició que tanquen el que hi ha abans de {@code col} (final de
+     * repetició, D.C., Fine…). Pertanyen al compàs anterior: en inserir o esborrar
+     * columnes a {@code col} s'han de quedar on són.
+     * <p>
+     * [EN] The repeat marks closing what comes before {@code col}; they belong to the
+     * previous measure and stay put when columns are inserted or deleted at {@code col}.
      */
-    public void insertColumn(int col, boolean extendLinked) {
+    private java.util.TreeSet<String> marquesQueTanquen(int col) {
+        java.util.TreeSet<String> r = RepeatMarks.newSet();
+        ScoreChange sc = changeMap.get(col);
+        if (sc != null) for (String t : sc.repeats) if (RepeatMarks.isCloser(t)) r.add(t);
+        return r;
+    }
+
+    /** [CA] Treu marques de repetició d'una columna; {@code null}, totes. / [EN] Removes repeat marks from a column; {@code null} for all. */
+    public void treuMarques(int col, java.util.Collection<String> marques) {
+        ScoreChange sc = changeMap.get(col);
+        if (sc == null) return;
+        sc = sc.copy();
+        if (marques == null) sc.repeats.clear(); else sc.repeats.removeAll(marques);
+        putScoreChange(col, sc);
+    }
+
+    /** [CA] Afegeix marques de repetició a una columna, sense tocar-hi la resta. / [EN] Adds repeat marks to a column. */
+    public void posaMarques(int col, java.util.Collection<String> marques) {
+        if (marques.isEmpty()) return;
+        ScoreChange sc = changeMap.get(col);
+        sc = sc == null ? new ScoreChange() : sc.copy();
+        sc.repeats.addAll(marques);
+        putScoreChange(col, sc);
+    }
+
+    /**
+     * [CA] Insereix {@code n} columnes a {@code col} i corre la resta cap a la dreta,
+     * tot d'un cop. Amb {@code extendLinked}, les notes que travessen el punt
+     * d'inserció s'allarguen.
+     * <p>
+     * [EN] Inserts {@code n} columns at {@code col} in one go. With
+     * {@code extendLinked}, notes across the insertion point are extended.
+     *
+     * @param col [CA] primera columna nova / [EN] first new column
+     * @param n [CA] quantes / [EN] how many
+     * @param extendLinked [CA] allarga les notes que hi passen / [EN] extend notes across it
+     */
+    public void insertColumns(int col, int n, boolean extendLinked) {
         invalidateStopMarker();
-        if (col < 0 || col >= nCols) return;
-        int totalRows = nKeys + 2 * BUFFER;
-
-        // Collect linked sub-square data at col before shifting
-        // [gridRow, channel, track, velocity, isVisible, isMuted, isDotted]
-        List<int[]> linkedToInsert = new ArrayList<>();
-        if (extendLinked) {
-            for (int r = 0; r < totalRows; r++) {
-                MyGridSquare sq = grid[r][col];
-                if (sq != null) {
-                    for (MyGridSquare.SubSquare ss : sq.getPoliNotes()) {
-                        if (ss.isLinked()) {
-                            linkedToInsert.add(new int[]{
-                                r,
-                                ss.getChannel(), ss.getTrack(), ss.getVelocity(),
-                                ss.isStoredVisible() ? 1 : 0,
-                                ss.isStoredMuted()   ? 1 : 0,
-                                ss.isDotted()        ? 1 : 0
-                            });
-                        }
-                    }
-                }
+        if (col < 0 || col >= nCols || n <= 0) return;
+        n = Math.min(n, nCols - col);
+        for (int r = 0; r < nKeys + 2 * BUFFER; r++) {
+            MyGridSquare pas = grid[r][col];
+            for (int c = nCols - 1; c >= col + n; c--) posaCasella(r, c, grid[r][c - n]);
+            for (int c = col; c < col + n; c++) grid[r][c] = null;
+            if (!extendLinked || pas == null) continue;
+            for (MyGridSquare.SubSquare ss : new ArrayList<>(pas.getPoliNotes())) {
+                if (!ss.isLinked()) continue;
+                for (int c = col; c < col + n; c++) copiaNota(r, c, ss, true);
             }
         }
+        shiftMapEntriesRight(chordSymbolLine,     col, n);
+        shiftMapEntriesRight(backgroundChordLine, col, n);
+        java.util.TreeSet<String> tanquen = marquesQueTanquen(col);
+        shiftMapEntriesRight(changeMap,           col, n);
+        treuMarques(col + n, tanquen);
+        posaMarques(col, tanquen);
+        shiftMapEntriesRight(messages,            col, n);
+        shiftMapEntriesRight(midiMessages,        col, n);
+    }
 
-        // Shift grid right: last column is discarded, col becomes empty
-        for (int r = 0; r < totalRows; r++) {
-            for (int c = nCols - 1; c > col; c--) {
-                grid[r][c] = grid[r][c - 1];
-                if (grid[r][c] != null) {
-                    grid[r][c].scoreCol = c;
-                    grid[r][c].parentFirstCol = c;
-                }
-            }
-            grid[r][col] = null;
-        }
-
-        // Re-insert linked continuations at the new empty col
-        for (int[] info : linkedToInsert) {
-            int scoreRow = info[0] - BUFFER;
-            addNoteToSquare(scoreRow, col, 1, Settings.getnRowsSquare(),
+    /** [CA] Afegeix a una casella una còpia de la nota. / [EN] Adds a copy of the note to a square. */
+    private void copiaNota(int r, int c, MyGridSquare.SubSquare ss, boolean linked) {
+        addNoteToSquare(r - BUFFER, c, 1, Settings.getnRowsSquare(),
                 (MyComponent) this, this.controller, this, this.cam,
-                info[1], info[2], info[3],
-                info[4] == 1, info[5] == 1, true, info[6] == 1);
-        }
-
-        // Shift column-indexed maps
-        shiftMapEntriesRight(chordSymbolLine,     col);
-        shiftMapEntriesRight(backgroundChordLine, col);
-        shiftMapEntriesRight(changeMap,           col);
-        shiftMapEntriesRight(messages,            col);
-        shiftMapEntriesRight(midiMessages,        col);
+                ss.getChannel(), ss.getTrack(), ss.getVelocity(),
+                ss.isStoredVisible(), ss.isStoredMuted(), linked, ss.isDotted());
     }
 
     /**
-     * Deletes the column at position col, shifting all content to the left.
-     * If a deleted note head was followed by a linked continuation at col+1,
-     * that continuation is promoted to a note head (unlinked).
+     * [CA] Esborra les {@code n} columnes que comencen a {@code col} i corre la resta
+     * cap a l'esquerra, tot d'un cop. Si el cap d'una nota cau dins del tros
+     * esborrat i la nota en surt, el que en queda passa a tenir cap propi.
+     * <p>
+     * [EN] Deletes {@code n} columns from {@code col} in one go. What is left of a
+     * note whose head was deleted becomes a note of its own.
+     *
+     * @param col [CA] primera columna / [EN] first column
+     * @param n [CA] quantes / [EN] how many
      */
-    public void deleteColumn(int col) {
+    public void deleteColumns(int col, int n) {
         invalidateStopMarker();
-        if (col < 0 || col >= nCols) return;
-        int totalRows = nKeys + 2 * BUFFER;
-
-        // Collect (gridRow, channel, track) for note heads whose successor needs promotion
-        List<int[]> headsToPromote = new ArrayList<>();
-        if (col + 1 < nCols) {
-            for (int r = 0; r < totalRows; r++) {
-                MyGridSquare sqHere = grid[r][col];
-                MyGridSquare sqNext = grid[r][col + 1];
-                if (sqHere != null && sqNext != null) {
-                    for (MyGridSquare.SubSquare ssHere : sqHere.getPoliNotes()) {
-                        if (!ssHere.isLinked()) {
-                            for (MyGridSquare.SubSquare ssNext : sqNext.getPoliNotes()) {
-                                if (ssNext.isLinked()
-                                        && ssNext.getTrack()   == ssHere.getTrack()
-                                        && ssNext.getChannel() == ssHere.getChannel()) {
-                                    headsToPromote.add(new int[]{r, ssHere.getChannel(), ssHere.getTrack()});
-                                    break;
-                                }
-                            }
-                        }
-                    }
+        if (col < 0 || col >= nCols || n <= 0) return;
+        n = Math.min(n, nCols - col);
+        for (int r = 0; r < nKeys + 2 * BUFFER; r++) {
+            MyGridSquare seg = col + n < nCols ? grid[r][col + n] : null;
+            java.util.Set<MyGridSquare.SubSquare> capNou = new java.util.HashSet<>();
+            if (seg != null) {
+                for (MyGridSquare.SubSquare ss : seg.getPoliNotes()) {
+                    if (ss.isLinked() && capDins(r, col, col + n - 1, ss)) capNou.add(ss);
                 }
             }
-        }
-
-        // Shift grid left
-        for (int r = 0; r < totalRows; r++) {
-            for (int c = col; c < nCols - 1; c++) {
-                grid[r][c] = grid[r][c + 1];
-                if (grid[r][c] != null) {
-                    grid[r][c].scoreCol = c;
-                    grid[r][c].parentFirstCol = c;
-                }
-            }
-            grid[r][nCols - 1] = null;
-        }
-
-        // Promote linked continuations to note heads where the original head was deleted
-        for (int[] info : headsToPromote) {
-            MyGridSquare sq = grid[info[0]][col];
-            if (sq != null) {
-                sq.unlinkNote(info[1], info[2], 0, false, false, false, false);
+            for (int c = col; c < nCols - n; c++) posaCasella(r, c, grid[r][c + n]);
+            for (int c = nCols - n; c < nCols; c++) grid[r][c] = null;
+            if (capNou.isEmpty()) continue;
+            // Casella nova, i no la vella retocada: la vella pot ser en un estat desat.
+            grid[r][col] = null;
+            for (MyGridSquare.SubSquare ss : new ArrayList<>(seg.getPoliNotes())) {
+                copiaNota(r, col, ss, ss.isLinked() && !capNou.contains(ss));
             }
         }
+        shiftMapEntriesLeft(chordSymbolLine,     col, n);
+        shiftMapEntriesLeft(backgroundChordLine, col, n);
+        java.util.TreeSet<String> tanquen = marquesQueTanquen(col);
+        shiftMapEntriesLeft(changeMap,           col, n);
+        posaMarques(col, tanquen);
+        shiftMapEntriesLeft(messages,            col, n);
+        shiftMapEntriesLeft(midiMessages,        col, n);
+    }
 
-        // Shift column-indexed maps
-        shiftMapEntriesLeft(chordSymbolLine,     col);
-        shiftMapEntriesLeft(backgroundChordLine, col);
-        shiftMapEntriesLeft(changeMap,           col);
-        shiftMapEntriesLeft(messages,            col);
-        shiftMapEntriesLeft(midiMessages,        col);
+    /** [CA] Cert si la nota que continua amb {@code ss} comença entre les columnes a i b. / [EN] True if its head is in [a, b]. */
+    private boolean capDins(int r, int a, int b, MyGridSquare.SubSquare ss) {
+        for (int c = b; c >= a; c--) {
+            MyGridSquare sq = grid[r][c];
+            if (sq == null) return c < b;
+            boolean hiEs = false;
+            for (MyGridSquare.SubSquare o : sq.getPoliNotes()) {
+                if (o.getTrack() != ss.getTrack() || o.getChannel() != ss.getChannel()) continue;
+                if (!o.isLinked()) return true;
+                hiEs = true;
+            }
+            if (!hiEs) return c < b;
+        }
+        return false;
+    }
+
+    /**
+     * [CA] Tot el que depèn de les columnes: notes, acords, marques i missatges.
+     * Serveix per desfer d'un cop un canvi que en toca moltes.
+     * [EN] Everything indexed by column, to undo a wide change in one step.
+     */
+    public final class State {
+        private final MyGridSquare[][] caselles;
+        private final List<Map<Integer, Object>> mapes = new ArrayList<>();
+        private final int ultima = controller.getAllPurposeScore().getLastColWritten();
+
+        private State(int nc) {
+            caselles = new MyGridSquare[grid.length][];
+            for (int r = 0; r < grid.length; r++) caselles[r] = java.util.Arrays.copyOf(grid[r], Math.min(nc, nCols));
+            for (Map<Integer, Object> m : mapesPerColumna()) mapes.add(new HashMap<>(m));
+            for (Map.Entry<Integer, Object> e : mapes.get(0).entrySet()) e.setValue(((ScoreChange) e.getValue()).copy());
+        }
+
+        /** [CA] Torna la partitura a aquest estat. / [EN] Puts the score back to this state. */
+        public void restaura() {
+            invalidateStopMarker();
+            for (int r = 0; r < grid.length; r++)
+                for (int c = 0; c < nCols; c++) posaCasella(r, c, c < caselles[r].length ? caselles[r][c] : null);
+            List<Map<Integer, Object>> ara = mapesPerColumna();
+            for (int i = 0; i < ara.size(); i++) {
+                ara.get(i).clear();
+                ara.get(i).putAll(mapes.get(i));
+            }
+            for (Map.Entry<Integer, ScoreChange> e : changeMap.entrySet()) e.setValue(e.getValue().copy());
+            controller.getAllPurposeScore().setLastColWritten(ultima);
+        }
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private List<Map<Integer, Object>> mapesPerColumna() {
+        return (List) List.of(changeMap, chordSymbolLine, backgroundChordLine, messages, midiMessages);
+    }
+
+    /** [CA] Les caselles d'una columna deixen de veure's com si sonessin. / [EN] Squares of a column stop looking lit. */
+    public void updateColorsAt(int col) {
+        for (int row = 0; row < nKeys; row++) {
+            MyGridSquare sq = getGridSquare(row, col);
+            if (sq != null) sq.updateColor();
+        }
+    }
+
+    /** [CA] Desa l'estat de les primeres {@code nc} columnes. / [EN] Saves the first {@code nc} columns. */
+    public State saveState(int nc) {
+        return new State(nc);
     }
 }

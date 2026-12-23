@@ -12,6 +12,7 @@ import java.awt.Color;
 import java.awt.Composite;
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.RenderingHints;
@@ -880,6 +881,115 @@ public final class DrawKit {
     }
 
     /**
+     * [CA] Un rètol de marca de repetició ({@code RepeatMarks.label}): text i
+     * signes entre claus, que es dibuixen com a figura perquè la lletra dels acords
+     * no els té: {@code {|:}}, {@code {:|}}, {@code {segno}}, {@code {coda}} i
+     * {@code {fi}} (final de casella). Va amb la font i la tinta actuals.
+     * <p>
+     * [EN] A repeat mark label: text plus signs in braces, drawn as shapes.
+     *
+     * @param dibuixa [CA] fals per només mesurar / [EN] false to measure only
+     * @return [CA] l'amplada / [EN] the width
+     */
+    public static int rotulDeRepeticio(Graphics2D g, int x, int baseline, String rotul, boolean dibuixa) {
+        FontMetrics fm = g.getFontMetrics();
+        double h = Math.max(7, fm.getAscent() * 0.9);
+        double y = baseline - h * 0.92, x0 = x;
+        Object aa = g.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+        Stroke traç = g.getStroke();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setStroke(new BasicStroke((float) Math.max(1.2, h / 11), BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+        for (int i = 0; i < rotul.length(); ) {
+            int j = rotul.charAt(i) == '{' ? rotul.indexOf('}', i) + 1 : rotul.indexOf('{', i);
+            if (j <= 0) j = rotul.length();
+            String t = rotul.substring(i, j);
+            i = j;
+            if (t.charAt(0) != '{') {
+                if (dibuixa) g.drawString(t, (float) x0, baseline);
+                x0 += fm.stringWidth(t);
+                continue;
+            }
+            double w;
+            switch (t) {
+                case "{|:}": case "{:|}": {
+                    double gruixuda = Math.max(2, h * 0.17), fina = Math.max(1, h * 0.07), buit = Math.max(1.5, h * 0.11);
+                    double punt = Math.max(2, h * 0.17);
+                    w = gruixuda + fina + punt + 2 * buit;
+                    if (dibuixa) {
+                        boolean obre = t.equals("{|:}");
+                        double a = obre ? x0 : x0 + w - gruixuda;
+                        double b = obre ? x0 + gruixuda + buit : x0 + punt + buit;
+                        double c = obre ? x0 + w - punt : x0;
+                        g.fill(new java.awt.geom.Rectangle2D.Double(a, y, gruixuda, h));
+                        g.fill(new java.awt.geom.Rectangle2D.Double(b, y, fina, h));
+                        g.fill(new java.awt.geom.Ellipse2D.Double(c, y + h * 0.33 - punt / 2, punt, punt));
+                        g.fill(new java.awt.geom.Ellipse2D.Double(c, y + h * 0.67 - punt / 2, punt, punt));
+                    }
+                    break;
+                }
+                case "{segno}": {
+                    w = h * 0.72;
+                    if (dibuixa) {
+                        java.awt.geom.Path2D.Double s = new java.awt.geom.Path2D.Double();
+                        s.moveTo(x0 + w * 0.80, y + h * 0.24);
+                        s.curveTo(x0 + w * 0.70, y - h * 0.04, x0 + w * 0.12, y - h * 0.02, x0 + w * 0.18, y + h * 0.27);
+                        s.curveTo(x0 + w * 0.22, y + h * 0.50, x0 + w * 0.78, y + h * 0.50, x0 + w * 0.82, y + h * 0.73);
+                        s.curveTo(x0 + w * 0.88, y + h * 1.02, x0 + w * 0.30, y + h * 1.04, x0 + w * 0.20, y + h * 0.76);
+                        g.draw(s);
+                        g.draw(new java.awt.geom.Line2D.Double(x0 + w * 0.95, y + h * 0.04, x0 + w * 0.05, y + h * 0.96));
+                        double p = Math.max(1.6, h * 0.14);
+                        g.fill(new java.awt.geom.Ellipse2D.Double(x0 + w * 0.92 - p / 2, y + h * 0.52 - p / 2, p, p));
+                        g.fill(new java.awt.geom.Ellipse2D.Double(x0 + w * 0.08 - p / 2, y + h * 0.48 - p / 2, p, p));
+                    }
+                    break;
+                }
+                case "{coda}": {
+                    w = h * 0.86;
+                    if (dibuixa) {
+                        g.draw(new java.awt.geom.Ellipse2D.Double(x0 + w * 0.2, y + h * 0.14, w * 0.6, h * 0.72));
+                        g.draw(new java.awt.geom.Line2D.Double(x0, y + h * 0.5, x0 + w, y + h * 0.5));
+                        g.draw(new java.awt.geom.Line2D.Double(x0 + w / 2, y, x0 + w / 2, y + h));
+                    }
+                    break;
+                }
+                case "{fi}": {
+                    w = h * 0.4;
+                    if (dibuixa) {
+                        g.draw(new java.awt.geom.Line2D.Double(x0, y + 1, x0 + w, y + 1));
+                        g.draw(new java.awt.geom.Line2D.Double(x0 + w, y + 1, x0 + w, y + h * 0.6));
+                    }
+                    break;
+                }
+                default: w = 0;
+            }
+            x0 += w;
+        }
+        g.setStroke(traç);
+        if (aa != null) g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, aa);
+        return (int) Math.ceil(x0 - x);
+    }
+
+    /** [CA] El rètol d'una marca de repetició com a icona de menú. / [EN] A repeat mark label as a menu icon. */
+    public static javax.swing.Icon iconaDeRepeticio(String rotul, Font font) {
+        Graphics2D m = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB).createGraphics();
+        m.setFont(font);
+        int ampla = rotulDeRepeticio(m, 0, 0, rotul, false), alta = m.getFontMetrics().getHeight(), puja = m.getFontMetrics().getAscent();
+        m.dispose();
+        return new javax.swing.Icon() {
+            @Override public int getIconWidth() { return Math.max(ampla, alta * 2); }
+            @Override public int getIconHeight() { return alta; }
+            @Override public void paintIcon(java.awt.Component c, Graphics gr, int x, int y) {
+                Graphics2D g = (Graphics2D) gr.create();
+                g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                g.setFont(font);
+                g.setColor(TINTA);
+                rotulDeRepeticio(g, x, y + puja, rotul, true);
+                g.dispose();
+            }
+        };
+    }
+
+    /**
      * [CA] La línia horitzontal que separa el carril de marques dels acords, de
      * banda a banda de la franja, en la tinta del tema.
      * [EN] Horizontal line between the marks lane and the chords.
@@ -1139,6 +1249,14 @@ public final class DrawKit {
                 double bw = s * 0.2, tw = s * 0.72, x0 = cx - s / 2;
                 g.fill(new java.awt.geom.Rectangle2D.Double(x0, cy - s / 2, bw, s));
                 g.fill(triangle(x0 + s, cy - s / 2, x0 + s, cy + s / 2, x0 + s - tw, cy));
+                break;
+            }
+            case "{:|}": {
+                Font abans = g.getFont();
+                g.setFont(abans.deriveFont((float) (s * 1.25)));
+                int ample = rotulDeRepeticio(g, 0, 0, marca, false);
+                rotulDeRepeticio(g, (int) Math.round(cx - ample / 2.0), (int) Math.round(cy + s * 0.5), marca, true);
+                g.setFont(abans);
                 break;
             }
             default:

@@ -305,6 +305,8 @@ public class MyHelpDialog {
             { I18n.t("help.lyrics.back.key"),    I18n.t("help.lyrics.back.desc") },
             { I18n.t("help.lyrics.link.key"),    I18n.t("help.lyrics.link.desc") },
             { I18n.t("help.lyrics.select.key"),  I18n.t("help.lyrics.select.desc") },
+            { I18n.t("help.lyrics.verse.key"),   I18n.t("help.lyrics.verse.desc") },
+            { I18n.t("help.lyrics.fullText.key"), I18n.t("help.lyrics.fullText.desc") },
             { I18n.t("help.lyrics.exit.key"),    I18n.t("help.lyrics.exit.desc") },
         };
     }
@@ -317,6 +319,8 @@ public class MyHelpDialog {
             { I18n.t("help.markers.tempo.key"),   I18n.t("help.markers.tempo.desc") },
             { I18n.t("help.markers.volume.key"),  I18n.t("help.markers.volume.desc") },
             { I18n.t("help.markers.instrument.key"), I18n.t("help.markers.instrument.desc") },
+            { I18n.t("help.markers.repeat.key"),  I18n.t("help.markers.repeat.desc") },
+            { I18n.t("help.markers.repeatDetect.key"), I18n.t("help.markers.repeatDetect.desc") },
             { I18n.t("help.markers.transpose.key"), I18n.t("help.markers.transpose.desc") },
             { I18n.t("help.markers.place.key"),   I18n.t("help.markers.place.desc") },
             { I18n.t("help.markers.select.key"),  I18n.t("help.markers.select.desc") },
@@ -413,6 +417,7 @@ public class MyHelpDialog {
             { I18n.t("help.export.new.key"),  I18n.t("help.export.new.desc") },
             { I18n.t("help.export.load.key"), I18n.t("help.export.load.desc") },
             { I18n.t("help.export.midi.key"), I18n.t("help.export.midi.desc") },
+            { I18n.t("help.export.mxl.key"),  I18n.t("help.export.mxl.desc") },
             { I18n.t("help.export.svg.key"),  I18n.t("help.export.svg.desc") },
             { I18n.t("help.export.pdf.key"),      I18n.t("help.export.pdf.desc") },
             { I18n.t("help.export.theme.key"),    I18n.t("help.export.theme.desc") },

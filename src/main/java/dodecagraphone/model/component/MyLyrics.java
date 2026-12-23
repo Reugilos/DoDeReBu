@@ -63,6 +63,88 @@ public class MyLyrics extends MyComponent {
     /** Track whose lyrics are currently displayed in the offscreen buffer. */
     private int displayTrackId = 0;
 
+    // ---- estrofes ----
+    /**
+     * [CA] A cada pista hi ha tantes estrofes com calgui. Es desen al mateix mapa que sempre, amb
+     * una clau que porta la pista i l'estrofa: la de l'estrofa 1 és l'id de la pista, i per això
+     * el codi que només coneix pistes (undo, porta-retalls) segueix funcionant.
+     * [EN] Each track holds as many verses as needed, in the same map, under a key made of track
+     * and verse. Verse 1's key is the plain track id, so code that only knows tracks still works.
+     */
+    private static final int PAS_ESTROFA = 100000;
+
+    public static int clau(int pista, int estrofa) { return pista + (estrofa - 1) * PAS_ESTROFA; }
+    public static int pistaDe(int clau)   { return clau % PAS_ESTROFA; }
+    public static int estrofaDe(int clau) { return clau / PAS_ESTROFA + 1; }
+
+    /** [CA] L'estrofa que ha triat l'usuari. / [EN] The verse chosen by the user. */
+    private int estrofa = 1;
+    /** [CA] La volta que sona mentre es reprodueix; 0 si no es reprodueix. / [EN] Pass being played, or 0. */
+    private volatile int voltaQueSona = 0;
+
+    /** [CA] L'estrofa que es veu ara. / [EN] The verse on display. */
+    public int getEstrofa() { return voltaQueSona > 0 ? voltaQueSona : estrofa; }
+
+    public void setEstrofa(int v) {
+        if (editMode) exitEditMode();
+        clearSelection();
+        estrofa = Math.max(1, v);
+        redibuixa();
+    }
+
+    /** [CA] El reproductor diu a quina volta és; 0 en acabar. / [EN] Set by the player; 0 when it ends. */
+    public void setVoltaQueSona(int v) {
+        if (v == voltaQueSona) return;
+        boolean canvia = getEstrofa() != (v > 0 ? v : estrofa);
+        voltaQueSona = v;
+        if (canvia) redibuixa();
+    }
+
+    private void redibuixa() {
+        if (offscreenGraphics != null) { needsDrawing = true; drawFullLyricsInOffscreen(); }
+    }
+
+    /** [CA] La clau del que es veu: pista i estrofa. / [EN] Key of what is on display. */
+    private int clauVista() { return clau(displayTrackId, getEstrofa()); }
+
+    /** [CA] Quantes estrofes té una pista. / [EN] Number of verses of a track. */
+    public int nombreEstrofes(int pista) {
+        int n = 0;
+        for (Map.Entry<Integer, List<LyricSegment>> e : lyricsByTrack.entrySet()) {
+            if (pistaDe(e.getKey()) == pista && !e.getValue().isEmpty()) n = Math.max(n, estrofaDe(e.getKey()));
+        }
+        return n;
+    }
+
+    /** [CA] Estrofa → columnes amb síl·laba. / [EN] Verse → columns holding a syllable. */
+    public Map<Integer, java.util.TreeSet<Integer>> columnesPerEstrofa(int pista) {
+        Map<Integer, java.util.TreeSet<Integer>> r = new java.util.TreeMap<>();
+        for (Map.Entry<Integer, List<LyricSegment>> e : lyricsByTrack.entrySet()) {
+            if (pistaDe(e.getKey()) != pista || e.getValue().isEmpty()) continue;
+            java.util.TreeSet<Integer> c = r.computeIfAbsent(estrofaDe(e.getKey()), k -> new java.util.TreeSet<>());
+            for (LyricSegment s : e.getValue()) c.add(s.col);
+        }
+        return r;
+    }
+
+    /** [CA] Les síl·labes que es veuen: les de l'estrofa actual (propies) i, amb repeticions, les
+     *  dels trossos que es canten igual a cada volta. / [EN] Visible syllables: own and shared. */
+    private List<LyricSegment> visibles(boolean propies) {
+        List<LyricSegment> own = new ArrayList<>(lyricsByTrack.getOrDefault(clauVista(), new ArrayList<>()));
+        if (propies) return own;
+        List<LyricSegment> r = new ArrayList<>();
+        dodecagraphone.model.RepeatPlan pla = controller.getRepeatPlan();
+        if (pla == null) return r;
+        int v = getEstrofa();
+        for (dodecagraphone.model.RepeatPlan.Tros t : pla.escrits(v, columnesPerEstrofa(displayTrackId))) {
+            if (t.estrofa == v || t.estrofa == 0) continue;
+            for (LyricSegment s : lyricsByTrack.getOrDefault(clau(displayTrackId, t.estrofa), new ArrayList<>())) {
+                if (s.col >= t.ini && s.col < t.fi && s.col != (editMode ? editCursorCol : -1)) r.add(s);
+            }
+        }
+        return r;
+    }
+
     // ---- inline edit mode state ----
     private boolean      editMode          = false;
     /**
@@ -208,6 +290,8 @@ public class MyLyrics extends MyComponent {
         }
         lyricsByTrack.clear();
         displayTrackId = 0;
+        estrofa = 1;
+        voltaQueSona = 0;
         if (offscreenGraphics != null) { needsDrawing = true; drawFullLyricsInOffscreen(); }
     }
 
@@ -217,14 +301,13 @@ public class MyLyrics extends MyComponent {
      * de carregar un fitxer (loadScore) per sincronitzar la vista.
      */
     public void syncDisplayTrackId() {
-        boolean currentHasLyrics = lyricsByTrack.containsKey(displayTrackId)
-                && !lyricsByTrack.get(displayTrackId).isEmpty();
+        boolean currentHasLyrics = nombreEstrofes(displayTrackId) > 0;
         if (!currentHasLyrics) {
             lyricsByTrack.entrySet().stream()
                     .filter(e -> !e.getValue().isEmpty())
                     .map(Map.Entry::getKey)
                     .findFirst()
-                    .ifPresent(t -> displayTrackId = t);
+                    .ifPresent(t -> displayTrackId = pistaDe(t));
         }
     }
 
@@ -246,6 +329,9 @@ public class MyLyrics extends MyComponent {
 
     /** Pista de la qual s'estan dibuixant les lletres. */
     public int getDisplayTrackId() { return displayTrackId; }
+
+    /** [CA] Pista i estrofa que es veuen, en una sola clau. / [EN] Track and verse on display, as one key. */
+    public int getDisplayKey() { return clauVista(); }
 
     // -------------------------------------------------------------------------
     // Selecció de la franja (Ctrl + arrossegar)
@@ -434,7 +520,8 @@ public class MyLyrics extends MyComponent {
      * instance from a file older than the lyric-note link) is found directly by
      * the click and not by snapping to a note, so it can be edited or deleted.
      */
-    public void startEdit(int col, int track, double clickScreenX) {
+    public void startEdit(int col, int pista, double clickScreenX) {
+        int track = clau(pista, getEstrofa());
         // Snap to the nearest note start at or before the clicked column.
         // Si no n'hi ha cap cap enrere (anacrusis buida), prova cap endavant.
         int noteCol = findNoteAtOrBefore(col, track);
@@ -458,10 +545,10 @@ public class MyLyrics extends MyComponent {
         editMode       = true;
         editCursorCol  = noteCol;
         editTrack      = track;
-        displayTrackId = track;
+        displayTrackId = pista;
         editBuffer.setLength(0);
         // If a committed segment exists at the snapped column, load it for editing.
-        LyricSegment existing = findSegmentAt(noteCol, displayTrackId);
+        LyricSegment existing = findSegmentAt(noteCol, track);
         if (existing != null) {
             editCursorCol  = existing.col;
             editTrack      = existing.track;
@@ -702,7 +789,8 @@ public class MyLyrics extends MyComponent {
      * @param track [CA] id de la pista / [EN] track id
      * @return [CA] cert si hi ha cap de nota / [EN] true if a note head exists
      */
-    public boolean hasNoteHeadAt(int col, int track) {
+    public boolean hasNoteHeadAt(int col, int clau) {
+        int track = pistaDe(clau);
         int nKeys = score.getnKeys();
         for (int key = 0; key < nKeys; key++) {
             MyGridSquare sq = score.getGridSquare(key, col);
@@ -716,7 +804,8 @@ public class MyLyrics extends MyComponent {
         return false;
     }
 
-    private int findNoteAtOrBefore(int col, int track) {
+    private int findNoteAtOrBefore(int col, int clau) {
+        int track = pistaDe(clau);
         int nKeys = score.getnKeys();
         for (int c = col; c >= 0; c--) {
             for (int key = 0; key < nKeys; key++) {
@@ -744,7 +833,7 @@ public class MyLyrics extends MyComponent {
                 if (sq != null) {
                     for (MyGridSquare.SubSquare note : sq.getPoliNotes()) {
                         // Inici de nota: visible i no linked (no és una prolongació)
-                        if (note.getTrack() == editTrack
+                        if (note.getTrack() == pistaDe(editTrack)
                                 && note.isVisible()
                                 && !note.isLinked()) {
                             return col;
@@ -769,7 +858,7 @@ public class MyLyrics extends MyComponent {
                 MyGridSquare sq = score.getGridSquare(key, col);
                 if (sq != null) {
                     for (MyGridSquare.SubSquare note : sq.getPoliNotes()) {
-                        if (note.getTrack() == editTrack
+                        if (note.getTrack() == pistaDe(editTrack)
                                 && note.isVisible()
                                 && !note.isLinked()) {
                             return col;
@@ -876,23 +965,22 @@ public class MyLyrics extends MyComponent {
             // draw()). Quan el fit comprimeix la vista en pantalla, draw() torna
             // a dibuixar aquest mateix text en screen-space per evitar que es
             // vegi borrós, i evita blitejar aquest buffer per no duplicar-lo.
-            List<LyricSegment> segs = lyricsByTrack.get(displayTrackId);
+            List<LyricSegment> segs = visibles(true);
             // Només al PDF: la lletra més gran (la imatge es redueix en incrustar-la).
             java.awt.Font fontAbans = offscreenGraphics.getFont();
             if (DrawKit.isModePdf() && DrawKit.proporcioDeLletraPdf() != 1.0) {
                 offscreenGraphics.setFont(fontAbans.deriveFont(
                         (float) (fontAbans.getSize2D() * DrawKit.proporcioDeLletraPdf())));
             }
-            if (segs != null && !segs.isEmpty()) {
-                DrawKit.comencaLletra(offscreenGraphics, false);
-                for (LyricSegment seg : segs) {
-                    drawSegment(seg, offscreenGraphics);
-                }
-            }
+            DrawKit.comencaLletra(offscreenGraphics, false);
+            for (LyricSegment seg : segs) drawSegment(seg, offscreenGraphics);
+            // El que es canta igual a cada volta, més fluix: es veu, però és d'una altra estrofa.
+            DrawKit.comencaLletra(offscreenGraphics, true);
+            for (LyricSegment seg : visibles(false)) drawSegment(seg, offscreenGraphics);
             offscreenGraphics.setFont(fontAbans);
 
             // Preview: text currently being typed (shown in dark-grey).
-            if (editMode && editBuffer.length() > 0 && editTrack == displayTrackId) {
+            if (editMode && editBuffer.length() > 0 && editTrack == clauVista()) {
                 DrawKit.comencaLletra(offscreenGraphics, true);
                 LyricSegment preview = new LyricSegment(
                         editCursorCol, editTrack,
@@ -950,10 +1038,9 @@ public class MyLyrics extends MyComponent {
                 FontMetrics fmScreen = g.getFontMetrics();
                 double rowH = Settings.getRowHeight();
                 // Segments confirmats
-                List<LyricSegment> segsScreen = lyricsByTrack.get(displayTrackId);
-                if (segsScreen != null) {
-                    DrawKit.comencaLletra(g, false);
-                    for (LyricSegment seg : segsScreen) {
+                for (boolean propies : new boolean[]{true, false}) {
+                    DrawKit.comencaLletra(g, !propies);
+                    for (LyricSegment seg : visibles(propies)) {
                         int segX = colToScreenX(seg.col) + 2;
                         int segY = (int) Math.round(screenPosY + seg.row * rowH
                                 + (rowH + fmScreen.getAscent() - fmScreen.getDescent()) / 2.0);
@@ -961,7 +1048,7 @@ public class MyLyrics extends MyComponent {
                     }
                 }
                 // Preview (text en curs d'edició)
-                if (editMode && editBuffer.length() > 0 && editTrack == displayTrackId) {
+                if (editMode && editBuffer.length() > 0 && editTrack == clauVista()) {
                     DrawKit.comencaLletra(g, true);
                     int previewX = colToScreenX(editCursorCol) + 2;
                     int textY = (int) Math.round(screenPosY + previewRow * rowH
@@ -976,7 +1063,7 @@ public class MyLyrics extends MyComponent {
             // Línies de beat i compàs en screen-space per evitar que desapareguin
             // quan l'imatge s'escala amb fit-anacrusis.
             {
-                int numCols = score.getNumCols();
+                int numCols = Math.min(score.getNumCols(), view.fiVisible());
                 boolean[] isBeat    = new boolean[numCols + 1];
                 boolean[] isMeasure = new boolean[numCols + 1];
                 score.computeBeatMeasureLines(numCols + 1, isBeat, isMeasure);
@@ -993,7 +1080,7 @@ public class MyLyrics extends MyComponent {
         // Selecció: franja translúcida per sobre del text ja dibuixat. Va aquí i
         // no al buffer offscreen perquè el PDF i l'SVG copien aquell buffer i la
         // selecció no s'ha d'imprimir.
-        if (selActive && selTrack == displayTrackId) {
+        if (selActive && selTrack == clauVista()) {
             int sx1 = colToScreenX(getSelFirstCol());
             int sx2 = colToScreenX(getSelLastCol() + 1);
             if (sx2 > sx1) {
@@ -1037,6 +1124,27 @@ public class MyLyrics extends MyComponent {
      * If delta is negative (delete), segments exactly at fromCol are discarded.
      * Creates new LyricSegment objects since col is final.
      */
+    /** [CA] Treu les síl·labes de {@code n} columnes i corre les de després. / [EN] Removes n columns. */
+    public void deleteSegments(int col, int n) {
+        for (List<LyricSegment> segs : lyricsByTrack.values()) {
+            segs.removeIf(s -> s.col >= col && s.col < col + n);
+            segs.replaceAll(s -> s.col < col ? s : new LyricSegment(s.col - n, s.track, s.text, s.row, s.widthCols));
+        }
+    }
+
+    /** [CA] Una còpia de tota la lletra. / [EN] A copy of all the lyrics. */
+    public Map<Integer, List<LyricSegment>> copiaDeTot() {
+        Map<Integer, List<LyricSegment>> r = new java.util.HashMap<>();
+        for (Map.Entry<Integer, List<LyricSegment>> e : lyricsByTrack.entrySet()) r.put(e.getKey(), new ArrayList<>(e.getValue()));
+        return r;
+    }
+
+    /** [CA] Posa la lletra desada amb {@link #copiaDeTot}. / [EN] Restores a saved copy. */
+    public void posaTot(Map<Integer, List<LyricSegment>> tot) {
+        lyricsByTrack.clear();
+        for (Map.Entry<Integer, List<LyricSegment>> e : tot.entrySet()) lyricsByTrack.put(e.getKey(), new ArrayList<>(e.getValue()));
+    }
+
     public void shiftSegmentsFrom(int fromCol, int delta) {
         for (List<LyricSegment> segments : lyricsByTrack.values()) {
             List<LyricSegment> updated = new ArrayList<>();

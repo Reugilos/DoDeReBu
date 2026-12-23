@@ -52,6 +52,12 @@ public class ColumnEvent extends Event {
         public Chord bgChord;
         /** [CA] Canvi de paràmetres (ScoreChange) registrat en aquesta columna. / [EN] Parameter change (ScoreChange) recorded at this column. */
         public MyGridScore.ScoreChange change;
+        /**
+         * [CA] A l'última columna, les marques de repetició de la següent: en esborrar,
+         * les que tanquen es queden a l'inici del forat, i desfer les ha de tornar a lloc.
+         * [EN] In the last column, the repeat marks of the next one, so undo can put them back.
+         */
+        public final java.util.List<String> repeatsAfter = new ArrayList<>();
         /** [CA] Missatge de text associat a la columna. / [EN] Text message associated with the column. */
         public String message;
         /** [CA] Missatges MIDI associats a la columna. / [EN] MIDI messages associated with the column. */
@@ -134,9 +140,11 @@ public class ColumnEvent extends Event {
             controller.deleteNColumnsAt(col, n);
         } else {
             controller.insertNEmptyColumnsAt(col, n);
+            controller.getAllPurposeScore().treuMarques(col, null);
             for (int i = 0; i < n; i++) {
                 controller.restoreColumnAt(col + i, snapshots.get(i));
             }
+            if (n > 0) controller.getAllPurposeScore().posaMarques(col + n, snapshots.get(n - 1).repeatsAfter);
         }
     }
 }
