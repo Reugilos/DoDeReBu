@@ -360,17 +360,16 @@ public class MyXiloKey extends MyComponent {
 
     /**
      * [CA] Toca la nota amb el MIDI real especificat (usat per transposicions d'instruments).
+     * No canvia el color de la tecla: això ho decideix {@link #ilumina(boolean)}.
      * <p>
      * [EN] Plays the note with the specified real MIDI note (used for instrument transpositions).
+     * The key colour is left to {@link #ilumina(boolean)}.
      *
      * @param realMidi [CA] nota MIDI real a tocar / [EN] real MIDI note to play
      * @param channel  [CA] canal MIDI / [EN] MIDI channel
      * @param velocity [CA] velocitat (0-127) / [EN] velocity (0-127)
      */
     public void playWithMidi(int realMidi, int channel, int velocity) {
-        if (!this.doNotHighlight) {
-            this.color = colorWhilePlaying();
-        }
         if (!this.isPlaying(channel)) {
             if (SampleOrMidi.isMidi()) {
                 SoundWithMidi.play(realMidi, channel, velocity);
@@ -380,6 +379,18 @@ public class MyXiloKey extends MyComponent {
             this.channelRealMidi.put(channel, realMidi);
             this.activeChannels.add(channel);
         }
+    }
+
+    /**
+     * [CA] Il·lumina la tecla o la torna al color de silenci, sense tocar el so. En
+     * reproduir només s'il·luminen les notes de les pistes visibles: les amagades (els
+     * acords, per exemple) sonen però no es veuen.
+     * <p>
+     * [EN] Lights the key or puts it back to its silent colour, without touching the sound.
+     * During playback only notes of visible tracks light their key.
+     */
+    public void ilumina(boolean si) {
+        this.color = si && !this.doNotHighlight ? colorWhilePlaying() : this.color_silent;
     }
 
     /**

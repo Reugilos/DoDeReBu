@@ -332,6 +332,14 @@ public class MyGridSquare extends MyComponent {
     public void checkNPlay() {
         MyXiloKey xiloKey = this.controller.getKeyboard().getKey(scoreRow);
         if (this.isSqAudible()) {
+            // Les notes que s'han acabat s'aturen encara que una altra pista mantingui la
+            // tecla: si no, la melodia s'allargava fins al final de l'acord.
+            java.util.Set<Integer> acabats = xiloKey.getActiveChannels();
+            for (SubSquare note : this.poliNotes) {
+                if (note.isAudible()) acabats.remove(note.channel);
+            }
+            for (int chan : acabats) xiloKey.stop(chan);
+            boolean esVeu = false;      // hi sona alguna nota d'una pista visible
             for (SubSquare note : this.poliNotes) {
                 int chan = note.channel;
                 int velocity;
@@ -361,9 +369,13 @@ public class MyGridSquare extends MyComponent {
 //                        System.out.println("MyGridSquare::checkNPlay():channel,instr "+chan+" "+SoundWithMidi.getInstrumentInChannel(chan));
                         this.are_playing++;
                     }
-                    this.color = color_playing;
+                    if (note.isVisible()) {
+                        esVeu = true;
+                        this.color = color_playing;
+                    }
                 }
             }
+            xiloKey.ilumina(esVeu);
         } else {
             int count = xiloKey.stopAllChannels();
             this.are_playing -= count;

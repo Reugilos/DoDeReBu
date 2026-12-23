@@ -25,20 +25,36 @@ public final class VerseText {
     private static final class Mot {
         final String text;
         final int inici, ultima, sil;
-        Mot(String text, int inici, int ultima, int sil) { this.text = text; this.inici = inici; this.ultima = ultima; this.sil = sil; }
+        /** [CA] Síl·labes que ja s'havien cantat, i totes. / [EN] Syllables already sung, and all. */
+        final int repetides, totes;
+        Mot(String text, int inici, int ultima, int sil, int repetides, int totes) {
+            this.text = text; this.inici = inici; this.ultima = ultima; this.sil = sil;
+            this.repetides = repetides; this.totes = totes;
+        }
     }
 
     private final StringBuilder tot = new StringBuilder();
     private final List<String> sil = new ArrayList<>();
     private final List<Integer> quan = new ArrayList<>();
+    private final List<Boolean> repetida = new ArrayList<>();
     private final List<Integer> salts = new ArrayList<>();
+    /** [CA] Els versos que ja han sortit, només amb les lletres. / [EN] Lines already output, letters only. */
+    private final java.util.Set<String> sortits = new java.util.HashSet<>();
 
-    /** [CA] Afegeix una síl·laba, cantada a la columna {@code temps} del recorregut. / [EN] Adds a syllable sung at {@code temps}. */
-    public void sillaba(String text, int temps) {
+    /**
+     * [CA] Afegeix una síl·laba, cantada a la columna {@code temps} del recorregut.
+     * [EN] Adds a syllable sung at {@code temps}.
+     *
+     * @param jaCantada [CA] cert si una volta d'abans ja ha cantat aquest mateix tros de la
+     *                  partitura; el vers no tornarà a sortir / [EN] true when an earlier pass
+     *                  already sang this very passage; its line is not output again
+     */
+    public void sillaba(String text, int temps, boolean jaCantada) {
         String t = text.trim();
         if (t.isEmpty()) return;
         sil.add(t);
         quan.add(temps);
+        repetida.add(jaCantada);
     }
 
     /**
@@ -53,10 +69,13 @@ public final class VerseText {
     /** [CA] Tanca l'estrofa: el que ve va darrere d'una línia en blanc. / [EN] Ends the stanza. */
     public void estrofa() {
         if (sil.isEmpty()) return;
-        if (tot.length() > 0) tot.append('\n');
-        for (String l : versos()) tot.append(l).append('\n');
+        List<String> v = versos();
+        while (!v.isEmpty() && v.get(v.size() - 1).isEmpty()) v.remove(v.size() - 1);
+        if (tot.length() > 0 && !v.isEmpty()) tot.append('\n');
+        for (String l : v) tot.append(l).append('\n');
         sil.clear();
         quan.clear();
+        repetida.clear();
         salts.clear();
     }
 
@@ -69,14 +88,16 @@ public final class VerseText {
     private List<String> versos() {
         List<Mot> mots = new ArrayList<>();
         StringBuilder mot = new StringBuilder();
-        int inici = 0;
+        int inici = 0, rep = 0, totes = 0;
         for (int i = 0; i < sil.size(); i++) {
             String t = sil.get(i);
-            if (mot.length() == 0) inici = quan.get(i);
+            if (mot.length() == 0) { inici = quan.get(i); rep = 0; totes = 0; }
+            totes++;
+            if (repetida.get(i)) rep++;
             boolean segueix = i + 1 < sil.size() && t.length() > 1 && t.endsWith("-");
             mot.append(segueix ? t.substring(0, t.length() - 1) : t);
             if (segueix) continue;
-            mots.add(new Mot(mot.toString(), inici, quan.get(i), i));
+            mots.add(new Mot(mot.toString(), inici, quan.get(i), i, rep, totes));
             mot.setLength(0);
         }
         int n = mots.size();
@@ -113,7 +134,7 @@ public final class VerseText {
         for (int i = 1; i <= n; i++) {
             if (i < n && (punts[i] < LLINDAR || i - de < 2 || (n - i < 2 && punts[i] < LLINDAR + 1))) continue;
             parteix(mots, punts, de, i, r);
-            if (blancs.contains(i)) r.add("");
+            if (blancs.contains(i) && !r.isEmpty() && !r.get(r.size() - 1).isEmpty()) r.add("");
             de = i;
         }
         return r;
@@ -135,6 +156,20 @@ public final class VerseText {
                 return;
             }
         }
-        if (l.length() > 0) r.add(l.toString());
+        if (l.length() > 0 && !jaHiEs(mots.subList(a, b), l.toString())) r.add(l.toString());
+    }
+
+    /**
+     * [CA] Cert si el vers no ha de tornar a sortir: tot ell és d'un tros ja cantat, o ho és
+     * en part (la resta és d'una altra casella) i diu el mateix que un que ja hi és. Un vers
+     * que a la partitura està escrit dues vegades surt dues vegades.
+     * [EN] True when the line must not appear again: a repeated passage, wholly or in part
+     * (the rest being another ending) with the same words as an earlier line.
+     */
+    private boolean jaHiEs(List<Mot> vers, String text) {
+        int rep = 0, totes = 0;
+        for (Mot m : vers) { rep += m.repetides; totes += m.totes; }
+        boolean nou = sortits.add(text.replaceAll("[^\\p{L}]", "").toLowerCase());
+        return rep == totes || rep > 0 && !nou;
     }
 }

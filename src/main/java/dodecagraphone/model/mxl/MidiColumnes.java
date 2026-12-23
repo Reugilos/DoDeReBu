@@ -1,6 +1,9 @@
 package dodecagraphone.model.mxl;
 
+import dodecagraphone.model.component.MyGridScore.ScoreChange;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import javax.sound.midi.InvalidMidiDataException;
 import javax.sound.midi.MetaMessage;
 import javax.sound.midi.MidiEvent;
@@ -60,8 +63,18 @@ public final class MidiColumnes {
         return col(t);
     }
 
-    static String text(MetaMessage m) {
-        return new String(m.getData(), StandardCharsets.UTF_8);
+    /**
+     * [CA] El text d'una metadada. Els de l'aplicació van en UTF-8, però molts programes (i
+     * eines per fer MIDI) els escriuen en Latin-1: si no és UTF-8 vàlid, es llegeix així.
+     * [EN] A meta event's text: UTF-8 or, when it is not valid UTF-8, Latin-1 (Windows-1252).
+     */
+    public static String text(MetaMessage m) {
+        byte[] b = m.getData();
+        try {
+            return StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(b)).toString();
+        } catch (java.nio.charset.CharacterCodingException e) {
+            return new String(b, java.nio.charset.Charset.forName("windows-1252"));
+        }
     }
 
     static MetaMessage meta(int tipus, String text) throws InvalidMidiDataException {
@@ -107,6 +120,7 @@ public final class MidiColumnes {
             num = q / g;
             den = tpc * (qFitxer / g);
         }
+        List<MidiEvent> titols = new ArrayList<>();
         Sequence r = new Sequence(s.getDivisionType(), s.getResolution());
         for (Track tr : s.getTracks()) {
             Track nt = r.createTrack();
@@ -116,11 +130,18 @@ public final class MidiColumnes {
                 if (m instanceof MetaMessage) {
                     MetaMessage mm = (MetaMessage) m;
                     if (mm.getType() == 0x2F) continue;     // el posa la pista
+                    if (!propi && mm.getType() == 0x06) {   // els marcadors d'un altre programa són títols de part
+                        ScoreChange sc = new ScoreChange();
+                        sc.part = ScoreChange.netejaPart(text(mm));
+                        long col = Math.round((double) e.getTick() * num / den);
+                        if (sc.part != null) titols.add(new MidiEvent(meta(0x7F, sc.toMeta((int) col)), col * den));
+                    }
                     if (propi && mm.getType() == 0x7F) m = escalaText(mm, qFitxer, q);
                 }
                 nt.add(new MidiEvent(m, e.getTick() * num));
             }
         }
+        for (MidiEvent e : titols) r.getTracks()[0].add(e);
         return new MidiColumnes(r, (int) den, nou || !propi);
     }
 

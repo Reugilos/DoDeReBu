@@ -197,6 +197,11 @@ public final class MxlEscriptor {
                 + (so.isEmpty() ? "" : "<sound " + so + "/>") + "</direction>\n";
     }
 
+    /** [CA] El títol d'una part: la marca d'assaig del MuseScore. / [EN] A section title: a rehearsal mark. */
+    private static String titolDePart(String t) {
+        return direccio("above", "<rehearsal enclosure=\"square\">" + Xml.esc(t) + "</rehearsal>", "");
+    }
+
     private static String paraules(String t) { return "<words>" + Xml.esc(t) + "</words>"; }
 
     private void part(int num, boolean primera, int ini) {
@@ -245,10 +250,15 @@ public final class MxlEscriptor {
             TreeMap<Integer, StringBuilder> marques = new TreeMap<>();
             if (primera && c.segno) afegeix(marques, 0, direccio("above", "<segno/>", "segno=\"segno\""));
             if (primera && c.coda) afegeix(marques, 0, direccio("above", "<coda/>", "coda=\"coda\""));
+            if (primera) {
+                String tp = i == 0 ? p.partInicial(s) : p.canvis.containsKey(s) ? p.canvis.get(s).part : null;
+                if (tp != null) afegeix(marques, 0, titolDePart(tp));
+            }
             marquesDe(marques, t, primera, 0, abans, v);
             ScoreChange cur = v;
             for (Integer col : p.canvis.subMap(s, false, e, false).keySet()) {
                 ScoreChange nou = p.vigent(col);
+                if (primera && p.canvis.get(col).part != null) afegeix(marques, u(c, col), titolDePart(p.canvis.get(col).part));
                 marquesDe(marques, t, primera, u(c, col), cur, nou);
                 if (!Objects.equals(nou.midiKey, cur.midiKey) || !Objects.equals(nou.scaleMode, cur.scaleMode))
                     afegeix(marques, u(c, col), "<attributes>" + tonalitat(nou) + "</attributes>\n");

@@ -35,6 +35,9 @@
     <properties>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <maven.compiler.source>16</maven.compiler.source>
+        <!-- Copia sempre els recursos, sense mirar-ne la data: amb el projecte al Google Drive
+             algun text canviat no arribava a target/ i a la pantalla sortia ??clau??. -->
+        <maven.resources.overwrite>true</maven.resources.overwrite>
         <maven.compiler.target>16</maven.compiler.target>
     </properties>
     <name>DoDeReBu_App</name>
@@ -57,6 +60,26 @@
             </resource>
         </resources>
         <plugins>
+            <!-- target/ es dins del Google Drive, que sovint rete una carpeta acabada de
+                 buidar: el clean fallava amb "Failed to delete ..." i no es compilava res.
+                 Per aixo nomes esborra els FITXERS (**/*.*) i deixa les carpetes buides, que
+                 no fan cap nosa. Un fitxer que no es pugui esborrar segueix sent un error. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-clean-plugin</artifactId>
+                <version>2.5</version>
+                <configuration>
+                    <excludeDefaultDirectories>true</excludeDefaultDirectories>
+                    <filesets>
+                        <fileset>
+                            <directory>${project.build.directory}</directory>
+                            <includes>
+                                <include>**/*.*</include>
+                            </includes>
+                        </fileset>
+                    </filesets>
+                </configuration>
+            </plugin>
             <!-- Les dependencies (jMusic, PDFBox, Batik) es copien a
                  target/libs i el manifest del JAR les hi busca. Aixi el
                  jpackage de la versio portable (que agafa l'unic JAR de

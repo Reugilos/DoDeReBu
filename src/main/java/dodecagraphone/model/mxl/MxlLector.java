@@ -162,7 +162,7 @@ public final class MxlLector {
         Metre metre;
         double llarg = 0;
         final List<Canvi> canvis = new ArrayList<>();
-        final TreeMap<Double, String> acords = new TreeMap<>();
+        final TreeMap<Double, String> acords = new TreeMap<>(), titols = new TreeMap<>();
         final Map<Integer, List<NotaX>> notes = new HashMap<>();
     }
 
@@ -426,7 +426,12 @@ public final class MxlLector {
         String matis = null, signe = "";
         for (Element dt : Xml.fills(d, "direction-type")) for (Element e : Xml.fills(dt, null)) {
             switch (e.getNodeName()) {
-                case "words": case "rehearsal": text.append(e.getTextContent()); break;
+                case "words": text.append(e.getTextContent()); break;
+                case "rehearsal": {
+                    String tp = ScoreChange.netejaPart(e.getTextContent());
+                    if (tp != null) x.titols.putIfAbsent(pos, tp);
+                    break;
+                }
                 case "segno": case "coda": signe = e.getNodeName(); break;
                 case "symbol":
                     if (e.getTextContent().trim().equals("segno")) signe = "segno";
@@ -596,6 +601,9 @@ public final class MxlLector {
             if (cm.aCoda) tanca.add(RepeatMarks.TO_CODA);
             if (cm.fine) tanca.add(RepeatMarks.FINE);
             if (cm.salt != null) tanca.add(cm.salt);
+
+            for (Map.Entry<Double, String> tp : x.titols.entrySet())
+                p.canvi(tp.getKey() < 1e-6 ? inici : c + col(tp.getKey(), x.metre)).part = tp.getValue();
 
             // Tempo, tonalitat, volum i instrument
             x.canvis.sort(Comparator.comparingDouble(cv -> cv.pos));

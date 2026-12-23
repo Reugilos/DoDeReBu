@@ -969,6 +969,24 @@ public final class DrawKit {
         return (int) Math.ceil(x0 - x);
     }
 
+    /**
+     * [CA] El títol d'una part (Intro, A, pont…): el text dins d'un requadre, com les marques
+     * d'assaig de les partitures. Va amb la font i la tinta actuals.
+     * [EN] A section title: boxed text, like a rehearsal mark.
+     *
+     * @return [CA] l'amplada, amb el requadre / [EN] the width, box included
+     */
+    public static int titolDePart(Graphics2D g, int x, int y, int h, int baseline, String text) {
+        int marge = Math.max(3, h / 6);
+        int w = g.getFontMetrics().stringWidth(text) + 2 * marge;
+        Stroke abans = g.getStroke();
+        g.setStroke(new BasicStroke(1f));
+        g.drawRect(x, y, w - 1, h - 1);
+        g.setStroke(abans);
+        g.drawString(text, x + marge, baseline);
+        return w;
+    }
+
     /** [CA] El rètol d'una marca de repetició com a icona de menú. / [EN] A repeat mark label as a menu icon. */
     public static javax.swing.Icon iconaDeRepeticio(String rotul, Font font) {
         Graphics2D m = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_ARGB).createGraphics();

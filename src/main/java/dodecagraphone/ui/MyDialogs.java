@@ -258,6 +258,27 @@ public class MyDialogs {
     }
 
     /**
+     * [CA] Una llista on es pot triar un text o escriure'n un altre, amb D'acord i Cancel·la.
+     * [EN] A list to choose a text from, or to type another one, with OK and Cancel.
+     *
+     * @param opcions [CA] els que s'ofereixen / [EN] the offered ones
+     * @param defecte [CA] el que surt escrit / [EN] the initial text
+     * @return [CA] el text, o null si es cancel·la / [EN] the text, or null if cancelled
+     */
+    public static String demanaTriaOText(java.awt.Component pare, String prompt, String header, String[] opcions, String defecte) {
+        javax.swing.JComboBox<String> combo = new javax.swing.JComboBox<>(opcions);
+        combo.setEditable(true);
+        combo.setMaximumRowCount(opcions.length);
+        combo.setSelectedItem(defecte);
+        javax.swing.JPanel panell = new javax.swing.JPanel(new java.awt.GridLayout(0, 1, 0, 4));
+        panell.add(new javax.swing.JLabel(prompt));
+        panell.add(combo);
+        int r = JOptionPane.showConfirmDialog(pare, panell, header, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        // Del camp i no de getSelectedItem: el que s'acaba d'escriure encara no hi és.
+        return r == JOptionPane.OK_OPTION ? combo.getEditor().getItem().toString().trim() : null;
+    }
+
+    /**
      * [CA] Mostra un diàleg perquè l'usuari introdueixi text.
      * Retorna null si l'usuari cancel·la o no introdueix res.
      * <p>

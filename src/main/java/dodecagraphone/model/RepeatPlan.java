@@ -87,11 +87,9 @@ public final class RepeatPlan {
         public final int ini, fi;
         /** [CA] L'estrofa que hi sona. / [EN] The verse sung there. */
         public final int estrofa;
-        /** [CA] Cert si ve de saltar enrere o endavant. / [EN] True when reached by a jump. */
-        public final boolean salt;
 
-        Tros(int ini, int fi, int estrofa, boolean salt) {
-            this.ini = ini; this.fi = fi; this.estrofa = estrofa; this.salt = salt;
+        Tros(int ini, int fi, int estrofa) {
+            this.ini = ini; this.fi = fi; this.estrofa = estrofa;
         }
     }
 
@@ -106,7 +104,7 @@ public final class RepeatPlan {
         List<Tros> r = new ArrayList<>();
         for (int i = 0; i < compassos.size(); i++) {
             Compas c = compassos.get(i);
-            r.add(new Tros(c.inici, c.fi(), Repeticions.estrofa(v, escrites(seccio[i], lletra)), false));
+            r.add(new Tros(c.inici, c.fi(), Repeticions.estrofa(v, escrites(seccio[i], lletra))));
         }
         return r;
     }
@@ -115,12 +113,9 @@ public final class RepeatPlan {
     public List<Tros> cantats(Map<Integer, TreeSet<Integer>> lletra) {
         List<Tros> r = new ArrayList<>();
         int[] vistes = new int[compassos.size()];
-        int abans = -1;
         for (int i : ordre) {
             Compas c = compassos.get(i);
-            r.add(new Tros(c.inici, c.fi(), Repeticions.estrofa(++vistes[i], escrites(seccio[i], lletra)),
-                    abans >= 0 && i != abans + 1));
-            abans = i;
+            r.add(new Tros(c.inici, c.fi(), Repeticions.estrofa(++vistes[i], escrites(seccio[i], lletra))));
         }
         return r;
     }

@@ -18,7 +18,8 @@ ser fixos (cada nom és sempre el mateix so; és l'opció per defecte) o de do m
 - Lectura i escriptura de MusicXML comprimit (`.mxl`), compatible amb MuseScore:
   tracks, acords com a símbols, lletra amb estrofes i repeticions.
 - Marques de repetició (caselles, D.C., D.S., coda, Fine) que la reproducció
-  segueix, amb un detector automàtic de repeticions.
+  segueix, amb un detector automàtic de repeticions, i títols de les parts
+  (Intro, A, Pont…).
 - Línia d'acords i línia de lletra sincronitzades amb la graella.
 - Exportació a PDF i SVG ("dodecagrames").
 - Més de vuitanta exercicis d'entrenament auditiu (DoDeReBu, entrenament general
@@ -79,7 +80,7 @@ between them with the Absolut / Mobile button.
 - Compressed MusicXML (`.mxl`) reading and writing, compatible with MuseScore:
   tracks, chords as symbols, lyrics with verses, and repeats.
 - Repeat marks (endings, D.C., D.S., coda, Fine) followed by playback, with an
-  automatic repeat detector.
+  automatic repeat detector, and section titles (Intro, A, Bridge…).
 - Chord-symbol line and lyrics line synchronized with the grid.
 - PDF and SVG export ("dodecagrams").
 - Over eighty ear-training exercises (DoDeReBu, general ear training, and jazz):
@@ -142,7 +143,8 @@ Absoluto / Móvil.
 - Lectura y escritura de MusicXML comprimido (`.mxl`), compatible con MuseScore:
   pistas, acordes como símbolos, letra con estrofas y repeticiones.
 - Marcas de repetición (casillas, D.C., D.S., coda, Fine) que la reproducción
-  sigue, con un detector automático de repeticiones.
+  sigue, con un detector automático de repeticiones, y títulos de las partes
+  (Intro, A, Puente…).
 - Línea de acordes y línea de letra sincronizadas con la cuadrícula.
 - Exportación a PDF y SVG ("dodecagramas").
 - Más de ochenta ejercicios de entrenamiento auditivo (DoDeReBu, entrenamiento

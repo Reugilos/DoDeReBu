@@ -40,12 +40,29 @@ public final class MidiPlegat {
     /** [CA] La seqüència per desar. Sense marques de repetició, torna la mateixa. / [EN] The sequence to save. */
     public static Sequence perDesar(Sequence plegada, int q) throws InvalidMidiDataException, IOException {
         Partitura p = Partitura.deSequencia(plegada, q);
-        if (!Repeticions.nHiHa(p.canvis)) return plegada;
-        Sequence s = p.desplega().aSequencia();
+        if (!Repeticions.nHiHa(p.canvis)) {
+            marcadors(plegada, p);
+            return plegada;
+        }
+        Partitura d = p.desplega();
+        Sequence s = d.aSequencia();
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         try (GZIPOutputStream z = new GZIPOutputStream(b)) { MidiSystem.write(plegada, 1, z); }
         s.getTracks()[0].add(new MidiEvent(MidiColumnes.meta(0x7F, CLAU + suma(s) + ":" + Base64.getEncoder().encodeToString(b.toByteArray())), 0));
+        marcadors(s, d);
         return s;
+    }
+
+    /**
+     * [CA] Els títols de les parts, també com a marcadors estàndard (0x06), perquè els vegin
+     * els altres programes. En obrir, manen els de {@code CHANGEMAP}.
+     * [EN] Section titles also go as standard markers (0x06), for other programs.
+     */
+    private static void marcadors(Sequence s, Partitura p) throws InvalidMidiDataException {
+        long tpc = MidiColumnes.normalitza(s, p.q).ticksPerCol;
+        for (java.util.Map.Entry<Integer, dodecagraphone.model.component.MyGridScore.ScoreChange> e : p.canvis.entrySet())
+            if (e.getValue().part != null)
+                s.getTracks()[0].add(new MidiEvent(MidiColumnes.meta(0x06, e.getValue().part), e.getKey() * tpc));
     }
 
     /** [CA] La partitura plegada, si el fitxer la porta i les notes són les mateixes. / [EN] The folded score, if any. */

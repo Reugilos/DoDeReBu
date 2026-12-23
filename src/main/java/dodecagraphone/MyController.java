@@ -864,12 +864,7 @@ public class MyController {
         DrawKit.botoDeFormat(g, volta, bx, by, bw, btnH, bx + 2 * btnPad, baseline);
         DrawKit.triangletDAtac(g, bx + bw - 2 * btnPad - tri, by + (btnH + DrawKit.alcadaDeTrianglet()) / 2);
         g.setFont(fontBase);
-        lyricsButtonX = bx;
-        lyricsButtonY = by + btnH;
     }
-
-    /** [CA] On s'obre el menú de la caixa de la lletra. / [EN] Where the lyrics menu opens. */
-    private int lyricsButtonX, lyricsButtonY;
 
     /** [CA] Cert si el punt és a la caixa de la lletra, al costat del teclat. / [EN] True inside the lyrics box. */
     private boolean isLyricsBox(double posX, double posY) {
@@ -2368,9 +2363,9 @@ public class MyController {
             return;
         }
 
-        /* Caixa de la lletra: el menú de voltes i estrofes */
+        /* Caixa de la lletra: la finestra de voltes i estrofes */
         if (isLyricsBox(posX, posY)) {
-            RepeatMenu.obre(RepeatMenu.lletra(this), getUi().getPanel(), lyricsButtonX, lyricsButtonY);
+            SwingUtilities.invokeLater(() -> RepeatMenu.lletra(this));
             return;
         }
 
@@ -4397,16 +4392,16 @@ public class MyController {
     }
 
     /**
-     * [CA] El botó de repeticions: obre el menú de marques, amb el detector.
-     * [EN] The repeats button: opens the marks menu, detector included.
+     * [CA] El botó de repeticions: obre la finestra de marques, amb el detector.
+     * [EN] The repeats button: opens the marks window, detector included.
      *
      * @param togg [CA] el botó / [EN] the button
      */
     public void onRepeatButtonPressed(MyButton togg) {
+        if (cam.isPlaying()) { togg.setPressed(false); return; }
         this.buttons.hideTip();
+        RepeatMenu.marques(this);
         togg.setPressed(false);
-        RepeatMenu.obre(RepeatMenu.marques(this), getUi().getPanel(),
-                (int) togg.getScreenPosX(), (int) (togg.getScreenPosY() + togg.getHeight()));
     }
 
     /** [CA] Deixa una marca de repetició a punt de col·locar. / [EN] Arms a repeat mark for placing. */
@@ -4414,6 +4409,13 @@ public class MyController {
         MyGridScore.ScoreChange sc = new MyGridScore.ScoreChange();
         sc.repeats.add(marca);
         setPendingChange(sc, RepeatMenu.nom(marca));
+    }
+
+    /** [CA] Deixa el títol d'una part a punt de col·locar. / [EN] Arms a section title for placing. */
+    void startPart(String titol) {
+        MyGridScore.ScoreChange sc = new MyGridScore.ScoreChange();
+        sc.part = titol;
+        setPendingChange(sc, I18n.f("part.mark.info", RepeatMenu.html(titol)));
     }
 
     /**
@@ -4953,9 +4955,10 @@ public class MyController {
         dlg.setDefaultCloseOperation(javax.swing.JDialog.DISPOSE_ON_CLOSE);
         // Les marques que tanquen no van mai a l'inici: el botó les posa al final.
         boolean esRepeticio = !change.repeats.isEmpty();
+        boolean aLaBarra = esRepeticio || change.part != null;
         boolean alFinal = esRepeticio && RepeatMarks.isCloser(change.repeats.first());
         javax.swing.JLabel label = new javax.swing.JLabel(
-                I18n.f(esRepeticio ? "repeat.clickToPlace" : "scoreChange.clickToPlace", description),
+                I18n.f(aLaBarra ? "repeat.clickToPlace" : "scoreChange.clickToPlace", description),
                 javax.swing.SwingConstants.CENTER);
         label.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 24, 8, 24));
         // Botó "Inici": col·loca el canvi a la columna 0. És el botó per defecte,
@@ -5095,6 +5098,10 @@ public class MyController {
                 actionsKey = RepeatMarks.times(mark.token) > 0 || RepeatMarks.endingNumber(mark.token) > 0
                         ? "scoreChange.mark.tip" : "repeat.mark.tip";
                 break;
+            case PART:
+                info = I18n.f("part.mark.info", mark.token);
+                actionsKey = "scoreChange.mark.tip";
+                break;
             default:
                 return I18n.t(mark.col == 0 ? "scoreChange.mark.atStart.tip" : "scoreChange.mark.tip");
         }
@@ -5208,6 +5215,8 @@ public class MyController {
                 && !pendingChange.trackInstruments.isEmpty();
         if (esRepeticio) {
             col = snapRepeatMark(col, pendingChange.repeats.first(), pendingExact);
+        } else if (pendingChange.part != null) {
+            col = snapRepeatMark(col, "", pendingExact);
         } else if (!isVolumeOnly && !isInstrumentOnly) {
             col = allPurposeScore.getFirstColOfCurrentMeasure(col);
         }
@@ -5449,6 +5458,12 @@ public class MyController {
         MyGridScore.ScoreChange newEntry = markEntryAt(col);
 
         switch (selectedMarkKind) {
+            case PART: {
+                String titol = RepeatMenu.demanaPart(this, newEntry.part);
+                if (titol == null || titol.equals(newEntry.part)) return;
+                newEntry.part = titol;
+                break;
+            }
             case REPEAT: {
                 String nova = RepeatMenu.concreta(this, selectedMarkToken, selectedMarkToken);
                 if (nova == null || nova.equals(selectedMarkToken)) return;
@@ -5563,7 +5578,8 @@ public class MyController {
         if (selectedMarkKind == null) return false;
         if (selectedMarkKind == MyChordSymbolLine.MarkKind.TRANSPOSE) return true;
         int col = selectedMarkCol;
-        if (col == 0 && selectedMarkKind != MyChordSymbolLine.MarkKind.REPEAT) {
+        if (col == 0 && selectedMarkKind != MyChordSymbolLine.MarkKind.REPEAT
+                && selectedMarkKind != MyChordSymbolLine.MarkKind.PART) {
             double tipX = Settings.getScreenWidth() / 2.0;
             double tipY = Settings.getChordFirstRow() * Settings.getRowHeight() + 30;
             this.buttons.hideTip();
@@ -5578,6 +5594,9 @@ public class MyController {
         switch (selectedMarkKind) {
             case REPEAT:
                 newEntry.repeats.remove(selectedMarkToken);
+                break;
+            case PART:
+                newEntry.part = null;
                 break;
             case TEMPO:
                 newEntry.tempo = null;

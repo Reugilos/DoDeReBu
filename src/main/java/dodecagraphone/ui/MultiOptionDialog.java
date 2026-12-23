@@ -18,6 +18,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -53,6 +54,8 @@ public class MultiOptionDialog {
 		public final String label;
 		/** [CA] Valor associat / [EN] Associated value */
 		public final T value;
+		/** [CA] Símbol que es dibuixa a la dreta, o null / [EN] Symbol drawn on the right, or null */
+		public final Icon icon;
 
 		/**
 		 * [CA] Crea una opció amb etiqueta i valor.
@@ -63,8 +66,14 @@ public class MultiOptionDialog {
 		 * @param value [CA] Valor associat / [EN] Associated value
 		 */
 		public Choice(String label, T value) {
+			this(label, value, null);
+		}
+
+		/** [CA] Com l'altre, amb un símbol a la dreta. / [EN] Same, with a symbol on the right. */
+		public Choice(String label, T value, Icon icon) {
 			this.label = label;
 			this.value = value;
+			this.icon = icon;
 		}
 	}
 
@@ -440,6 +449,65 @@ public class MultiOptionDialog {
 		dialog.setVisible(true);
 
 		return resultRef[0];
+	}
+
+	/**
+	 * [CA] La mateixa finestra, però amb <b>una sola tria</b> entre totes les opcions:
+	 * els grups només les ordenen. La fan servir els botons de repeticions i de la lletra.
+	 * <p>
+	 * [EN] The same window with <b>a single choice</b> among all the options; the groups
+	 * only arrange them. Used by the repeat and lyrics buttons.
+	 *
+	 * @param parent       [CA] Component pare / [EN] Parent component
+	 * @param title        [CA] Títol del diàleg / [EN] Dialog title
+	 * @param defaultValue [CA] L'opció marcada en obrir / [EN] The option selected at first
+	 * @param groups       [CA] Grups d'opcions / [EN] Option groups
+	 * @return [CA] El valor triat, o null si es cancel·la / [EN] The chosen value, or null if cancelled
+	 */
+	public static Object showSingleChoice(Component parent, String title, Object defaultValue, GroupSpec<?>... groups) {
+		JDialog dialog = new JDialog((Frame) null, title, true);
+		dialog.setLayout(new BorderLayout(10, 10));
+		JPanel groupsPanel = new JPanel();
+		groupsPanel.setLayout(new BoxLayout(groupsPanel, BoxLayout.Y_AXIS));
+		ButtonGroup buttonGroup = new ButtonGroup();
+		Object[] triat = {defaultValue};
+		for (GroupSpec<?> group : groups) {
+			JPanel groupPanel = new JPanel();
+			groupPanel.setLayout(new BoxLayout(groupPanel, BoxLayout.Y_AXIS));
+			groupPanel.setBorder(BorderFactory.createTitledBorder(group.title));
+			for (Choice<?> choice : group.options) {
+				JRadioButton radio = new JRadioButton(choice.label, choice.value.equals(defaultValue));
+				radio.addActionListener(e -> triat[0] = choice.value);
+				buttonGroup.add(radio);
+				JPanel fila = new JPanel(new BorderLayout(20, 0));
+				fila.add(radio, BorderLayout.CENTER);
+				if (choice.icon != null) fila.add(new JLabel(choice.icon), BorderLayout.EAST);
+				groupPanel.add(fila);
+			}
+			groupsPanel.add(groupPanel);
+			groupsPanel.add(Box.createVerticalStrut(10));
+		}
+		JScrollPane scroll = new JScrollPane(groupsPanel);
+		scroll.setBorder(null);
+		JPanel contentPanel = new JPanel(new BorderLayout(10, 10));
+		contentPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+		contentPanel.add(scroll, BorderLayout.CENTER);
+		dialog.add(contentPanel, BorderLayout.CENTER);
+
+		Object[] resultat = {null};
+		JButton okButton = new JButton(I18n.t("btn.ok"));
+		JButton cancelButton = new JButton(I18n.t("btn.cancel"));
+		okButton.addActionListener(e -> { resultat[0] = triat[0]; dialog.dispose(); });
+		cancelButton.addActionListener(e -> dialog.dispose());
+		JPanel buttonPanel = new JPanel();
+		buttonPanel.add(okButton);
+		buttonPanel.add(cancelButton);
+		dialog.add(buttonPanel, BorderLayout.SOUTH);
+		dialog.pack();
+		dialog.setLocationRelativeTo(parent);
+		dialog.getRootPane().setDefaultButton(okButton);
+		dialog.setVisible(true);
+		return resultat[0];
 	}
 
 	private static void setEnabledRecursively(List<JPanel> panels, boolean enabled) {

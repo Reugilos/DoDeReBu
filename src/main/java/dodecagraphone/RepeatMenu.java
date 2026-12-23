@@ -13,11 +13,11 @@ import dodecagraphone.model.mxl.Repeticions;
 import dodecagraphone.teclesControl.FoldEvent;
 import dodecagraphone.ui.DrawKit;
 import dodecagraphone.ui.I18n;
+import dodecagraphone.ui.MultiOptionDialog;
 import dodecagraphone.ui.MyDialogs;
 import dodecagraphone.ui.Settings;
 
 import java.awt.BorderLayout;
-import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Font;
@@ -31,23 +31,19 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import javax.swing.BorderFactory;
-import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JDialog;
-import javax.swing.JMenuItem;
 import javax.swing.JPanel;
-import javax.swing.JPopupMenu;
-import javax.swing.JRadioButtonMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.UIManager;
 
 /**
- * [CA] Els dos menús de les repeticions: el del botó de marques (posar-ne una o buscar-les
+ * [CA] Les dues finestres de les repeticions: el del botó de marques (posar-ne una o buscar-les
  * totes) i el del botó de la caixa de la lletra (triar la volta o l'estrofa i veure la
  * lletra sencera en vers).
  * <p>
- * [EN] The two repeat menus: the marks button (place one, or detect them all) and the
+ * [EN] The two repeat windows: the marks button (place one, or detect them all) and the
  * lyrics box button (choose the pass or verse, or read the whole lyrics as verse).
  *
  * @author Claude IA
@@ -57,12 +53,15 @@ final class RepeatMenu {
 
     private RepeatMenu() {}
 
-    /** [CA] Les marques en l'ordre del menú; {@code null} és un separador. / [EN] Marks in menu order. */
-    private static final String[] MARQUES = {
-        RepeatMarks.START, RepeatMarks.BACK, RepeatMarks.ENDING, RepeatMarks.ENDING_STOP, null,
-        RepeatMarks.SEGNO, RepeatMarks.CODA, RepeatMarks.TO_CODA, RepeatMarks.FINE, null,
+    /** [CA] Les marques de la finestra, per grups. / [EN] The window's marks, by group. */
+    private static final String[] TROSSOS = {
+        RepeatMarks.START, RepeatMarks.BACK, RepeatMarks.ENDING, RepeatMarks.ENDING_STOP};
+    private static final String[] SALTS = {
+        RepeatMarks.SEGNO, RepeatMarks.CODA, RepeatMarks.TO_CODA, RepeatMarks.FINE,
         RepeatMarks.DC, RepeatMarks.DC_FINE, RepeatMarks.DC_CODA,
-        RepeatMarks.DS, RepeatMarks.DS_FINE, RepeatMarks.DS_CODA, null};
+        RepeatMarks.DS, RepeatMarks.DS_FINE, RepeatMarks.DS_CODA};
+    /** [CA] Les opcions que no són cap marca ni cap estrofa. / [EN] Options that are no mark nor verse. */
+    private static final String DETECTA = "detecta", VERS = "vers", PART = "part";
 
     /** [CA] Nom d'una marca per a l'usuari. / [EN] Name of a mark for the user. */
     static String nom(String marca) {
@@ -73,24 +72,65 @@ final class RepeatMenu {
 
     // ── El botó de marques ───────────────────────────────────────────────────
 
-    /** [CA] El menú del botó de repeticions. / [EN] The repeat button's menu. */
-    static JPopupMenu marques(MyController c) {
-        JPopupMenu m = new JPopupMenu();
-        Font f = UIManager.getFont("Label.font").deriveFont(Font.BOLD);
-        for (String marca : MARQUES) {
-            if (marca == null) { m.addSeparator(); continue; }
-            String rotul = RepeatMarks.label(marca.equals(RepeatMarks.ENDING) ? RepeatMarks.ENDING + 1 : marca);
-            JMenuItem it = new JMenuItem(I18n.t("repeat.name." + marca), DrawKit.iconaDeRepeticio(rotul, f));
-            it.addActionListener(e -> {
-                String t = concreta(c, marca, null);
-                if (t != null) c.startRepeatMark(t);
-            });
-            m.add(it);
+    /**
+     * [CA] La finestra del botó de repeticions, com la del compàs: es tria una marca, que
+     * queda a punt de col·locar, o la cerca automàtica.
+     * [EN] The repeat button's window, like the time signature one: choose a mark, which is
+     * then ready to be placed, or the automatic search.
+     */
+    static void marques(MyController c) {
+        Object tria = MultiOptionDialog.showSingleChoice(c.getUi(), I18n.t("repeat.title"), RepeatMarks.START,
+                new MultiOptionDialog.GroupSpec<>("part", I18n.t("part.group"),
+                        List.of(new MultiOptionDialog.Choice<>(I18n.t("part.option"), PART)), null),
+                grup("repeat.group.section", TROSSOS), grup("repeat.group.jumps", SALTS),
+                new MultiOptionDialog.GroupSpec<>("auto", I18n.t("repeat.group.auto"),
+                        List.of(new MultiOptionDialog.Choice<>(I18n.t("repeat.detect"), DETECTA)), null));
+        if (tria == null) return;
+        if (tria.equals(DETECTA)) {
+            detecta(c);
+            return;
         }
-        JMenuItem busca = new JMenuItem(I18n.t("repeat.detect"));
-        busca.addActionListener(e -> detecta(c));
-        m.add(busca);
-        return m;
+        if (tria.equals(PART)) {
+            String titol = demanaPart(c, null);
+            if (titol != null) c.startPart(titol);
+            return;
+        }
+        String t = concreta(c, (String) tria, null);
+        if (t != null) c.startRepeatMark(t);
+    }
+
+    private static MultiOptionDialog.GroupSpec<String> grup(String clau, String[] marques) {
+        Font f = UIManager.getFont("Label.font").deriveFont(Font.BOLD);
+        List<MultiOptionDialog.Choice<String>> l = new ArrayList<>();
+        for (String marca : marques) {
+            String rotul = RepeatMarks.label(marca.equals(RepeatMarks.ENDING) ? RepeatMarks.ENDING + 1 : marca);
+            l.add(new MultiOptionDialog.Choice<>(I18n.t("repeat.name." + marca), marca, DrawKit.iconaDeRepeticio(rotul, f)));
+        }
+        return new MultiOptionDialog.GroupSpec<>(clau, I18n.t(clau), l, null);
+    }
+
+    /**
+     * [CA] Demana el títol d'una part: un dels habituals o el que s'escrigui. {@code null} si es
+     * cancel·la. / [EN] Asks for a section title: a usual one or free text; {@code null} if cancelled.
+     *
+     * @param actual [CA] el que té ara, o null si és nova / [EN] the current one, or null
+     */
+    static String demanaPart(MyController c, String actual) {
+        return MyGridScore.ScoreChange.netejaPart(MyDialogs.demanaTriaOText(c.getUi(), I18n.t("part.prompt"),
+                I18n.t("part.title"), I18n.t("part.names").split(","), actual != null ? actual : lletraLliure(c)));
+    }
+
+    /** [CA] La primera lletra que encara no és el títol de cap part. / [EN] The first unused letter. */
+    private static String lletraLliure(MyController c) {
+        Set<String> hiSon = new HashSet<>();
+        for (MyGridScore.ScoreChange sc : c.getAllPurposeScore().getChangeMap().values()) if (sc.part != null) hiSon.add(sc.part);
+        for (char x = 'A'; x <= 'Z'; x++) if (!hiSon.contains("" + x)) return "" + x;
+        return "";
+    }
+
+    /** [CA] Un text per posar dins d'un rètol en HTML. / [EN] Text made safe for an HTML label. */
+    static String html(String t) {
+        return t.replace("&", "&amp;").replace("<", "&lt;");
     }
 
     /**
@@ -170,6 +210,12 @@ final class RepeatMenu {
             sc.repeats.addAll(e.getValue());
             score.putScoreChange(e.getKey(), sc);
         }
+        for (Map.Entry<Integer, String> e : p.titols.entrySet()) {
+            MyGridScore.ScoreChange sc = score.getChangeMap().get(e.getKey());
+            sc = sc == null ? new MyGridScore.ScoreChange() : sc.copy();
+            sc.part = e.getValue().equals(Detector.INTRO) ? I18n.t("part.intro") : e.getValue();
+            score.putScoreChange(e.getKey(), sc);
+        }
         for (Map.Entry<Integer, TreeMap<Integer, TreeMap<Integer, String>>> t : p.lletra.entrySet())
             for (Map.Entry<Integer, TreeMap<Integer, String>> v : t.getValue().entrySet())
                 for (Map.Entry<Integer, String> s : v.getValue().entrySet())
@@ -190,40 +236,46 @@ final class RepeatMenu {
         return I18n.f(voltes ? "lyrics.menu.pass" : "lyrics.menu.verse", String.valueOf(v));
     }
 
-    /** [CA] El menú del botó de la caixa de la lletra. / [EN] The lyrics box button's menu. */
-    static JPopupMenu lletra(MyController c) {
+    /**
+     * [CA] La finestra del botó de la caixa de la lletra: quina volta o estrofa es veu, o
+     * la lletra sencera en vers. Només hi surten les que tenen lletra; «Nova estrofa» obre
+     * la primera que és buida.
+     * [EN] The lyrics box button's window: which pass or verse is shown, or the whole lyrics
+     * as verse. Only those with lyrics are listed; "New verse" opens the first empty one.
+     */
+    static void lletra(MyController c) {
         MyLyrics ly = c.getMyLyrics();
         RepeatPlan pla = c.getRepeatPlan();
         int voltes = pla == null ? 0 : pla.voltes();
-        int escrites = ly.nombreEstrofes(ly.getDisplayTrackId());
-        int ara = ly.getEstrofa();
-        int n = Math.max(Math.max(1, voltes), Math.max(escrites, ara));
-        JPopupMenu m = new JPopupMenu();
-        ButtonGroup g = new ButtonGroup();
-        for (int v = 1; v <= n; v++) {
-            final int tria = v;
-            JRadioButtonMenuItem it = new JRadioButtonMenuItem(nomDeVolta(v <= voltes, v), v == ara);
-            it.addActionListener(e -> { ly.setEstrofa(tria); c.drawFull(true); });
-            g.add(it);
-            m.add(it);
+        Set<Integer> escrites = ly.columnesPerEstrofa(ly.getDisplayTrackId()).keySet();
+        int ara = ly.getEstrofaTriada();
+        int nova = 1;
+        if (!escrites.contains(ara)) nova = ara;        // s'acaba d'obrir i encara no s'hi ha escrit
+        else while (escrites.contains(nova)) nova++;
+        List<MultiOptionDialog.Choice<Object>> l = new ArrayList<>();
+        for (int v : escrites) l.add(new MultiOptionDialog.Choice<>(nomDeVolta(v <= voltes, v), v));
+        l.add(new MultiOptionDialog.Choice<>(I18n.t("lyrics.menu.newVerse"), nova));
+        List<MultiOptionDialog.GroupSpec<?>> grups = new ArrayList<>();
+        grups.add(new MultiOptionDialog.GroupSpec<>("volta", I18n.t("lyrics.group.shown"), l, null));
+        if (!escrites.isEmpty()) grups.add(new MultiOptionDialog.GroupSpec<>("vers", I18n.t("lyrics.group.all"),
+                List.of(new MultiOptionDialog.Choice<>(I18n.t("lyrics.menu.fullText"), VERS)), null));
+        Object tria = MultiOptionDialog.showSingleChoice(c.getUi(), I18n.t("lyrics.menu.title"), ara,
+                grups.toArray(new MultiOptionDialog.GroupSpec<?>[0]));
+        if (tria == null) return;
+        if (tria.equals(VERS)) {
+            mostraVers(c);
+            return;
         }
-        if (n == Math.max(escrites, voltes)) {
-            JMenuItem nova = new JMenuItem(I18n.t("lyrics.menu.newVerse"));
-            nova.addActionListener(e -> { ly.setEstrofa(n + 1); c.drawFull(true); });
-            m.add(nova);
-        }
-        m.addSeparator();
-        JMenuItem vers = new JMenuItem(I18n.t("lyrics.menu.fullText"));
-        vers.setEnabled(escrites > 0);
-        vers.addActionListener(e -> mostraVers(c));
-        m.add(vers);
-        return m;
+        ly.setEstrofa((Integer) tria);
+        c.drawFull(true);
     }
 
     /**
      * [CA] La lletra sencera en vers, en l'ordre en què es canta: amb marques de
-     * repetició, seguint-les; al final, les estrofes que cap volta no canta.
-     * [EN] The whole lyrics as verse, in singing order; verses no pass sings go last.
+     * repetició, seguint-les; al final, les estrofes que cap volta no canta. Els
+     * versos que una altra volta canta igual hi surten un sol cop.
+     * [EN] The whole lyrics as verse, in singing order; verses no pass sings go last. Lines
+     * another pass sings unchanged appear once.
      */
     static String lletraEnVers(MyController c) {
         MyLyrics ly = c.getMyLyrics();
@@ -233,13 +285,17 @@ final class RepeatMenu {
         RepeatPlan pla = c.getRepeatPlan();
         VerseText t = new VerseText();
         Set<Integer> cantades = new HashSet<>();
+        Set<Integer> sortits = new HashSet<>();         // compàs i estrofa que ja hi són
         if (pla != null) {
             int temps = 0;
+            int abans = 0;
             for (RepeatPlan.Tros tr : pla.cantats(cols)) {
-                if (tr.salt) t.salt();
+                if (tr.ini < abans) t.salt();           // torna enrere: comença una volta
+                abans = tr.ini;
                 if (tr.estrofa > 0) {
+                    boolean repetida = !sortits.add(MyLyrics.clau(tr.ini, tr.estrofa));
                     cantades.add(tr.estrofa);
-                    afegeix(t, ly, pista, tr.estrofa, tr.ini, tr.fi, temps);
+                    afegeix(t, ly, pista, tr.estrofa, tr.ini, tr.fi, temps, repetida);
                 }
                 temps += tr.fi - tr.ini;
             }
@@ -247,16 +303,16 @@ final class RepeatMenu {
         }
         for (Integer v : new TreeSet<>(cols.keySet())) {
             if (cantades.contains(v)) continue;
-            afegeix(t, ly, pista, v, 0, Integer.MAX_VALUE, 0);
+            afegeix(t, ly, pista, v, 0, Integer.MAX_VALUE, 0, false);
             t.estrofa();
         }
         return t.text();
     }
 
-    private static void afegeix(VerseText t, MyLyrics ly, int pista, int v, int ini, int fi, int temps) {
+    private static void afegeix(VerseText t, MyLyrics ly, int pista, int v, int ini, int fi, int temps, boolean repetida) {
         List<MyLyrics.LyricSegment> l = new ArrayList<>(ly.getLyricsByTrack().getOrDefault(MyLyrics.clau(pista, v), List.of()));
         l.sort((a, b) -> Integer.compare(a.col, b.col));
-        for (MyLyrics.LyricSegment s : l) if (s.col >= ini && s.col < fi) t.sillaba(s.text, temps + s.col - ini);
+        for (MyLyrics.LyricSegment s : l) if (s.col >= ini && s.col < fi) t.sillaba(s.text, temps + s.col - ini, repetida);
     }
 
     /** [CA] La finestra amb la lletra en vers. / [EN] The lyrics window. */
@@ -286,10 +342,5 @@ final class RepeatMenu {
         d.setSize(Math.max(420, Math.min(p.width, 700)), Math.max(300, Math.min(p.height + 20, (int) (Settings.getScreenHeight() * 0.85))));
         d.setLocationRelativeTo(c.getUi());
         d.setVisible(true);
-    }
-
-    /** [CA] Obre un menú sobre el panell. / [EN] Opens a menu over the panel. */
-    static void obre(JPopupMenu m, Component on, int x, int y) {
-        javax.swing.SwingUtilities.invokeLater(() -> m.show(on, x, y));
     }
 }

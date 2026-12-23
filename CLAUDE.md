@@ -77,7 +77,7 @@ Cada component (graella, chord line, lyrics) té un `BufferedImage` offscreen. `
 **Els valors de DrawKit no són al codi: són en un tema**, un fitxer de text a la carpeta `temes`, al costat del `config.properties` (`<arrel>/config/temes/` des del NetBeans; al costat de l'exe a la portable). El config en tria un amb `tema=<nom>`; **per defecte, `moni`** (`resources/defaults/config.properties`). Si el config no té la clau `tema`, `Tema.actual()` cau a `moni`.
 
 - **Quins temes hi ha (18-11-26)**: **`moni` (el per defecte), `moni2` i `classic`** són els de fàbrica i els que es copien a la carpeta de l'usuari (`Tema.DE_FABRICA = {"moni", "moni2", "classic"}`). **`moni` (per defecte) té les notes de la graella de colors** (`nota.gris = colorsets` i `nota.gris.text = colorsets`: cadascuna el color de la seva nota de la gamma `colors_manual`, amb el text blanc) i **`moni2` és idèntic però amb les notes totes blaves** (`nota.gris = 95,95,100` amb `nota.gris.text = 255,255,255`: gris fosc i lletra blanca); s'activa amb `tema=moni2`. (19-11-26: els dos noms es van intercanviar; abans `moni` era el blau.) (Hi va haver un `moni2` anterior —tecles no seleccionades en color ple—, eliminat el 18-11-26; aquest és un altre.) `classic.properties` és el disseny original i **ja es copia a la carpeta** com els altres, tot i que el `config.properties` no el menciona. **La reserva és `moni`** (19-11-26; abans el clàssic): un tema triat que no existeix o li falta una clau o la té mal escrita pren el valor de `moni`, llegit del recurs, i `moni` també és el tema si el config no té la clau `tema`. El tema `manual` s'ha eliminat definitivament (fitxer inclòs; `tema=manual` cau a `moni`). Per fer un tema nou: copiar `moni.properties` amb un altre nom, editar-lo i posar-ne el nom a `tema=` (és el que explica el `config.properties`).
-- **Sembra**: en arrencar, copia a la carpeta **només els que hi falten**. Un tema editat no es trepitja mai; per recuperar el de fàbrica, s'esborra el fitxer. **Conseqüència que ha mossegat més d'un cop**: si es canvia un tema a `resources/temes/`, la còpia que ja és a `config/temes/` no es refà; cal esborrar-la o copiar-hi els valors. Passa el mateix amb `target/classes` des del NetBeans: si no es fa un *Clean and Build*, els fitxers de textos (`i18n/messages_*.properties`) i els temes poden quedar vells i l'app mostra `??clau??` en lloc del text.
+- **Sembra**: en arrencar, copia a la carpeta **només els que hi falten**. Un tema editat no es trepitja mai; per recuperar el de fàbrica, s'esborra el fitxer. **Conseqüència que ha mossegat més d'un cop**: si es canvia un tema a `resources/temes/`, la còpia que ja és a `config/temes/` no es refà; cal esborrar-la o copiar-hi els valors. A `target/classes` podia passar el mateix des del NetBeans; ara el `pom.xml` copia els recursos a cada compilació (`maven.resources.overwrite`, 23-12-26). Si tot i així no es copien, cal un *Clean and Build*: els fitxers de textos (`i18n/messages_*.properties`) i els temes poden quedar vells i l'app mostra `??clau??` en lloc del text.
 - **Reserva**: `moni`, de dins del programa, respon per a tot. Un tema que no existeix, un fitxer que no es pot llegir, una clau que falta o un valor mal escrit cauen a `moni`, amb un avís a la consola. L'aplicació no es pot quedar sense colors.
 - **Format**: colors `r,g,b` o `r,g,b,a`, o `colorsets` (el color el decideix `ColorSets`, com feia l'aplicació abans dels temes); gruixos i proporcions amb punt decimal; guions `llarg,buit`; estils `normal`/`negreta`; interruptors `si`/`no`. `nota.vora.color = text` vol dir del color del text de la nota. Una família de lletra que no estigui instal·lada cau a SansSerif.
 - **Es llegeix en arrencar** (i cada cop que es canvia de tema amb el botó «Tema»; vegeu a sota): el tema del config és el de l'arrencada. Els valors queden en camps estàtics de DrawKit, o sigui que dibuixar costa el mateix que abans.
@@ -121,7 +121,7 @@ Pendent de decidir: si agrada, si el text blanc sobre el groc es llegeix prou, i
 
 - **Colors de les notes = els del manual** (`gama = colors_manual`, vegeu «Els temes gràfics»), també per a les tecles.
 - **Graella**: totes les notes d'un sol **blau** (`nota.gris`, 188,204,231: una mica més intens que el fons de la botonera, 219,231,249; es va anar fosquint i aclarint a ull fins aquí), amb el nom en gris fosc (`nota.gris.text`, 35,35,45) perquè el blanc no es llegeix sobre blau clar. Quan una nota sona, **agafa el seu color** (`nota.sona.color = si`). *Es va provar i es va deixar:* notes grises (128), que va ser la primera versió.
-- **Teclat**: les tecles **seleccionades** (les de la plantilla/choice) van amb el color ple i el nom en blanc; les **no seleccionades** s'apaguen cap al blanc (`tecla.apaga = 0.75`, tons pàl·lids) i el nom és blanc (`tecla.text = colorsets`; es veu poc, i així es va demanar). **Si no hi ha cap tecla seleccionada, totes van enceses**: `MyXiloKeyboard.resetDimensions` calcula `anySelected` i crida `MyXiloKey.setDimmed(anySelected)` (que decideix el color en silenci: `color_dim` o `color_full`). **La tecla que sona s'il·lumina invertint el seu estat** (`MyXiloKey.colorWhilePlaying`, en play i en tocar-la): una **no seleccionada** (apagada) agafa el **color ple** i una **seleccionada** (color ple) agafa l'**apagat**; amb `tecla.ressalta = si` es posa blanca amb el nom negre (`moni` el té a `no`). *Va canviar tres vegades (blanca, sense il·luminar, invertida): la d'ara és la definitiva.* *Es va provar i es va descartar:* apagar cap a un gris fosc (`tecla.apaga.cap = 90,90,90`, 50%) per poder dur el nom blanc (tornat als tons pàl·lids), i il·luminar **tota** la tecla incloent la franja del slide (el slide no es toca: es vol poder modificar a part).
+- **Teclat**: les tecles **seleccionades** (les de la plantilla/choice) van amb el color ple i el nom en blanc; les **no seleccionades** s'apaguen cap al blanc (`tecla.apaga = 0.75`, tons pàl·lids) i el nom és blanc (`tecla.text = colorsets`; es veu poc, i així es va demanar). **Si no hi ha cap tecla seleccionada, totes van enceses**: `MyXiloKeyboard.resetDimensions` calcula `anySelected` i crida `MyXiloKey.setDimmed(anySelected)` (que decideix el color en silenci: `color_dim` o `color_full`). **La tecla que sona s'il·lumina invertint el seu estat** (`MyXiloKey.colorWhilePlaying`, en play i en tocar-la): una **no seleccionada** (apagada) agafa el **color ple** i una **seleccionada** (color ple) agafa l'**apagat**; amb `tecla.ressalta = si` es posa blanca amb el nom negre (`moni` el té a `no`). *Va canviar tres vegades (blanca, sense il·luminar, invertida): la d'ara és la definitiva.* **En reproduir només s'il·luminen les notes de les pistes visibles (23-12-26)**: les de les amagades (els acords, per exemple) sonen però la tecla no canvia (`MyGridSquare.checkNPlay` → `MyXiloKey.ilumina`). *Es va provar i es va descartar:* apagar cap a un gris fosc (`tecla.apaga.cap = 90,90,90`, 50%) per poder dur el nom blanc (tornat als tons pàl·lids), i il·luminar **tota** la tecla incloent la franja del slide (el slide no es toca: es vol poder modificar a part).
 - **Mode bateria i patró de notes**: en seleccionar Bateria, el teclat **amaga el patró de notes seleccionades** (cap tecla seleccionada: totes a l'esquerra i enceses; `MyXiloKeyboard.findIfSelectedVisible`, que és `!isDrumsMode() && findIfSelected`). **És només visual**: `MyChoice` no es toca (el mesclador no hi accedeix i `setDrums` tampoc), els clics als slides no hi afegeixen ni n'esborren res mentre dura (`MyController`, `if (isDrumsMode()) return;`), i en tornar a música el teclat el mostra igual que abans. **El PDF també** fa servir `findIfSelectedVisible` (el teclat del PDF amaga el patró en bateria, com la pantalla); `findIfSelected` és la selecció real. `updateTextOfButtons` refresca el teclat en canviar el mode (`keyboardShownAsDrums`), pel botó o canviant de pista.
 - **Caixes del costat del teclat** (marques, acords i lletra): **sempre acaben exactament a la barra inicial**. L'amplada antiga (`ceil(nColsTeclat × colWidth)` + el marc) sobresortia 2–3 px quan l'amplada de columna no és entera (per exemple amb 9/8 i 4 compassos), i es veia una línia a la dreta de la barra. Ara `MyController.keyboardBoxSpan()` agafa el `floor` de la X de la càmera (és on es dibuixa la barra, i el marc hi queda tapat). Els títols (`Acords`, `Lletra`) van a dalt de la seva caixa amb el mateix aire (`topAir + ascent`, `topAir = margin + max(3, 0,25·rowH)`), i el **botó de format és a la fila del títol d'acords, després de la paraula**.
 - **Franja d'acords de 7 files** (`DEFAULT_NROWS_CHORD`): el carril de marques en pren 1,6 (`Settings.getMarksLaneHeight()`) i els acords 5,4 (quatre línies i el trianglet). A 8 sobrava una fila per dalt. **La caixa del costat s'ha partit en dues**: a dalt la de les marques (`Tò; Tempo; Vol`) i a sota la d'Acords.
@@ -257,19 +257,253 @@ El flag `saveChordMidiTrack` decideix **només les notes**, i no surt de cap pre
 
 ### MusicXML, repeticions i estrofes (branca `mxl-i-repeticions`, 23-12-26)
 
+(El format exacte dels fitxers, per generar-ne des de fora: vegeu «Guia per generar fitxers `.ddcgr.mid` i `.ddcgr.mxl` des de fora», més avall.)
+
 **La música es guarda plegada.** A l'editor cada tros repetit hi és un sol cop, amb les marques al carril de dalt (`ScoreChange.repeats`, un conjunt de testimonis: `start`, `back`, `back3`, `end1`, `endstop`, `segno`, `coda`, `tocoda`, `fine`, `dc`, `dcfine`, `dccoda`, `ds`…; vegeu `model/RepeatMarks`). La persistència és `::rep=` dins de l'entrada `CHANGEMAP:`.
 
 - **`model/RepeatPlan`** converteix les marques en l'ordre de columnes que sona (trams amb volta i estrofa). És l'única autoritat: el fan servir `play()`, el MIDI desplegat i la lletra en vers. `MyController.getRepeatPlan()` torna `null` si no hi ha cap repetició. `play()` salta quan la columna següent del pla no és la consecutiva; en pausar es queda a la volta on és, i en arribar al final torna a la triada.
 - **Marques que tanquen i que obren** (`RepeatMarks.isCloser`): les que tanquen (final de repetició, Fine, D.C.…) viuen a la columna de la barra, però **pertanyen al compàs anterior**: es dibuixen a l'esquerra de la fletxeta, i en inserir o esborrar columnes just allà es queden on són.
 - **`.ddcgr.mid` es desa desplegat** (sona sencer a tot arreu) **i es reobre plegat** (`model/mxl/MidiPlegat`). **`.ddcgr.mxl`** es desa i s'obre plegat. `model/mxl/FitxerPartitura` tria el format per l'última extensió (`.mid`/`.midi`; `.mxl`/`.musicxml`/`.xml`); `Partitura` és la forma intermèdia i `MxlTest` en comprova l'anada i tornada.
 - **Dades pròpies al MusicXML**: el que no hi té lloc va a `<miscellaneous-field>`, i el MuseScore ho conserva. Els acords van com a `<harmony>`; el text lliure, com a text. L'altura escrita és la de la graella, amb `<transpose>` per instrument.
+- **Títols de les parts** (Intro, A, A1, pont…; 23-12-26): `ScoreChange.part`, un camp a part i no un testimoni de `repeats`, perquè un títol no és cap repetició (`Repeticions.nHiHa`, `RepeatPlan` i el MIDI plegat no l'han de veure). Com les repeticions, és **d'una sola columna**: `getEffectiveChange` i `Partitura.vigent` el treuen. Marca `MarkKind.PART`, la primera del carril, dins d'un requadre (`DrawKit.titolDePart`); primera opció de la finestra de repeticions (`RepeatMenu.demanaPart`, llista o text lliure), i es pot esborrar també a la columna 0. Al MIDI va a `CHANGEMAP:` (`::part=`) i, a més, com a **marcador estàndard 0x06** a cada volta desplegada (`MidiPlegat.marcadors`); d'un MIDI extern, els marcadors entren com a títols. Al MusicXML és `<rehearsal>`, la marca d'assaig del MuseScore. El detector en proposa (`Detector.titols`) només si la partitura no en té cap: parts d'almenys 4 compassos escrits, A1 si s'assembla a A en la meitat o més dels compassos, i Intro si el començament no es canta.
+- **Textos dels MIDI**: es llegeixen sempre amb `MidiColumnes.text` (UTF-8 i, si no és vàlid, Windows-1252: 53 fitxers del Latin Real Book porten el títol en Latin-1) i s'escriuen en UTF-8. No s'ha de fer `new String(meta.getData(), "UTF-8")`.
 - **MuseScore**: segno, coda, D.C. i D.S. només li són salts amb la preferència `import/musicXml/importInferTextType` activada; les barres de repetició i les caselles van sempre.
 - **Pista d'acords en desar: no es pregunta mai.** Les notes s'hi desen només si la pista és visible; els símbols, sempre.
 - **24 columnes per negra** (abans 12). Un `config.properties` amb menys de 24 s'apuja sol en llegir-lo (`Settings`), i `nColsScore` amb la mateixa proporció.
-- **Estrofes**: `MyLyrics.clau(pista, estrofa) = pista + (estrofa−1)·100000`. La franja en mostra una; el botó de la caixa «Lletra» (`RepeatMenu.lletra`) la tria i obre la lletra sencera en vers (`model/VerseText`, que parteix els versos per la puntuació, les majúscules i les pauses). El PDF treu l'estrofa que es veu.
-- **Botó de repeticions** (`ButtonLayout.csv` id 45, a la dreta de Trp-; `RepeatMenu.marques`): les marques es col·loquen amb el mecanisme de `setPendingChange`, a la barra més propera (Ctrl+clic, al temps exacte). L'última opció és el detector (`model/mxl/Detector`): només compta com a igual el que sona igual, treu els compassos repetits i és **un sol pas d'undo** (`FoldEvent`, dos estats sencers de `MyGridScore.saveState`).
+- **Estrofes**: `MyLyrics.clau(pista, estrofa) = pista + (estrofa−1)·100000`. La franja en mostra una; el botó de la caixa «Lletra» (`RepeatMenu.lletra`) la tria (només hi surten les que tenen lletra; «Nova estrofa» obre la primera buida) i obre la lletra sencera en vers, on els versos que una altra volta canta igual surten un sol cop (`model/VerseText`, que parteix els versos per la puntuació, les majúscules i les pauses). El PDF treu l'estrofa que es veu.
+- **Botó de repeticions** (`ButtonLayout.csv` id 45, a la dreta de Trp-; `RepeatMenu.marques`): les marques es col·loquen amb el mecanisme de `setPendingChange`, a la barra més propera (Ctrl+clic, al temps exacte). El botó obre una **finestra modal com la del compàs, amb D'acord i Cancel·la** (`MultiOptionDialog.showSingleChoice`: una sola tria repartida en grups, amb el símbol a la dreta), i el de la caixa «Lletra» també. *Van ser menús emergents i es va descartar: es tancaven sols en treure'n el cursor.* L'última opció és el detector (`model/mxl/Detector`): només compta com a igual el que sona igual, treu els compassos repetits i és **un sol pas d'undo** (`FoldEvent`, dos estats sencers de `MyGridScore.saveState`).
 - **Inserir i esborrar columnes** és ara d'un cop (`MyGridScore.insertColumns`/`deleteColumns`), no columna a columna.
 - **La mida de la pantalla es llegeix un sol cop** (`Settings.midaDePantalla()`): es demanava al sistema a cada cel·la dibuixada i era gairebé tot el temps d'arrencar.
+
+### Guia per generar fitxers `.ddcgr.mid` i `.ddcgr.mxl` des de fora (transcripcions de PDF)
+
+Per a qui escrigui partitures amb un altre programa o en una altra conversa. Tot el que diu surt del codi (`model/mxl/`, `RepeatMarks`, `ScoreChange.toMeta`) i els dos exemples del final estan provats amb DoDeReBu (s'obren iguals tots dos) i amb el MuseScore 4 (l'`.mxl` hi sona en el mateix ordre). Si es canvia un format, s'ha de canviar també aquesta guia.
+
+**Quin format fer servir.** El DoDeReBu **obre tots dos** plegats, amb repeticions, títols, acords, lletra i pistes. El MuseScore només ho veu tot al **`.mxl`**; en un MIDI no hi ha manera de dir-li repeticions ni acords.
+
+| | `.ddcgr.mxl` | `.ddcgr.mid` |
+|---|---|---|
+| música escrita | plegada, com al paper | **desplegada** (tal com sona), amb la plegada a dins (`PLEGAT:`) |
+| repeticions | signes normals de MusicXML | només per a DoDeReBu (`::rep=`) |
+| títols de les parts | `<rehearsal>` | `::part=` i marcador 0x06 |
+| acords | `<harmony>` | `CHORD:` (només DoDeReBu) |
+| lletra | `<lyric number="n">` | `LYRIC:` (totes les estrofes) i 0x05 |
+
+**El camí recomanat**: transcriure a `.mxl` i, si cal el MIDI, obrir-lo amb DoDeReBu i desar-lo com a `.ddcgr.mid`: així el MIDI el fa l'aplicació. Si s'ha de generar el MIDI directament, seguir l'apartat del MIDI. L'última extensió decideix com s'obre (`.mxl`, `.musicxml`, `.xml`; `.mid`, `.midi`).
+
+#### Els signes, comuns als dos formats
+
+**La música s'escriu plegada**: cada tros repetit, un sol cop, amb els signes del paper. No s'ha d'escriure mai desplegada i amb signes alhora: sonaria repetida dues vegades.
+
+| testimoni (MIDI) | què és | on va | MusicXML |
+|---|---|---|---|
+| `start` | inici de repetició | obre | `<barline location="left">` + `<repeat direction="forward"/>` |
+| `back`, `back3`… | final de repetició; sona 2 (3…) vegades en total | tanca | `<barline location="right">` + `<repeat direction="backward"/>` (`times="3"`) |
+| `end1`, `end2`… | comença la casella | obre | `<ending number="1" type="start">` a la barra esquerra |
+| `endstop` | s'acaba l'**última** casella (les altres les tanca el `back`) | tanca | `<ending … type="discontinue"/>`; les altres, `type="stop"` amb el `<repeat>` |
+| `segno`, `coda` | signe on se salta | obre | `<segno/>`, `<coda/>` dins de `<direction-type>` |
+| `tocoda` | des d'aquí se salta a la coda | tanca | `<words>To Coda</words>` + `<sound tocoda="coda"/>` |
+| `fine` | final quan es ve d'un «al Fine» | tanca | `<words>Fine</words>` + `<sound fine="yes"/>` |
+| `dc`, `dcfine`, `dccoda` | D.C., D.C. al Fine, D.C. al Coda | tanca | `<words>D.C. al Coda</words>`, **sense `<sound>`** |
+| `ds`, `dsfine`, `dscoda` | igual, des del segno | tanca | `<words>D.S. al Coda</words>`, **sense `<sound>`** |
+
+- **Obre / tanca**: el que obre va a la barra on comença el compàs; el que tanca, a la barra on **s'acaba** el compàs (al MIDI, la columna del compàs següent; al MusicXML, el final del mateix compàs). En una mateixa columna hi pot haver de tots dos: `back,end2` és la barra entre la casella 1 i la 2.
+- Una casella per a dues voltes («1, 2.»): `end1,end2` a la mateixa columna; `number="1,2"` al MusicXML. Llavors el final és `back3` si n'hi ha tres; amb caselles, les vegades també es compten pel número de casella més alt.
+- **Com se segueixen** (`Repeticions.ordre`): sense `start`, es torna al principi o al final de l'última repetició. Després d'un D.C. o D.S. **no es fan les repeticions** i sona **només l'última casella**. `fine` només atura si el salt és «al Fine», i `tocoda` només salta si és «al Coda»; en saltar a la coda es torna a repetir normalment. Cada D.C./D.S. es fa un sol cop.
+- **Estrofes**: el número d'estrofa és la **vegada que sona aquell tros**. La 2a volta canta l'estrofa 2; si no n'hi ha, la que hi hagi d'abans. El que totes les voltes canten igual s'escriu només a l'estrofa 1.
+
+**Títols de les parts** (Intro, A, A1, B, Pont, Tornada, Solo…): text lliure curt, a la barra on comença la part, un per barra. No és cap repetició i no afecta l'ordre. Al PDF solen ser les lletres dins d'un requadre. Si la partitura no en porta, es pot deixar sense: «Buscar repeticions automàticament» només en proposa si no n'hi ha cap.
+
+#### MusicXML (`.ddcgr.mxl`)
+
+Zip normal de MusicXML: `META-INF/container.xml` que apunta a `score.musicxml` (`mimetype` opcional). Partwise, UTF-8.
+
+- **Títol de part**: `<direction placement="above"><direction-type><rehearsal enclosure="square">Pont</rehearsal></direction-type></direction>` a l'inici del compàs. **No** com a `<words>`: es llegiria com a text qualsevol i es perdria.
+- **Segno, coda, Fine, To Coda, D.C., D.S., títols, tempo i acords van a la primera part**. Les barres de repetició i les caselles, **a totes les parts** (DoDeReBu llegeix les caselles de la primera).
+- **To Coda, Fine, D.C. i D.S. van al final del compàs**, després de l'última nota i abans de la barra dreta. Els D.C./D.S. amb `<sound dacapo>` o `<sound dalsegno>` el MuseScore els pren tots per salts fins al final: per això van només amb el text.
+- **Al MuseScore**, segno, coda, To Coda, Fine, D.C. i D.S. només funcionen com a salts si s'activa a Preferències > Importar la detecció del tipus de text del MusicXML (`import/musicXml/importInferTextType`). Les barres i les caselles van sempre. DoDeReBu els entén sempre.
+- **Alçada**: `<pitch>` és l'escrita, i `<transpose>` (`chromatic`, `octave-change`) la porta a la que sona. DoDeReBu dibuixa **so + octava de l'instrument** (vegeu la taula de sota). Un glockenspiel necessita `<octave-change>2</octave-change>`; sense, quedaria fora de la graella.
+- **Instrument**: `<midi-instrument>` amb `<midi-program>` (1–128, un més que al MIDI) i `<midi-channel>`; el canal 10 o la clau de percussió fan la pista de bateria.
+- **Acords**: `<harmony>` amb `<root>`, `<kind>`, `<bass>` i `<degree>`, just abans de la nota on cauen. Els tipus coneguts són els de `AcordsMxl` (tríades, sus, sextes, sèptimes, novenes; onzenes i tretzenes només d'entrada). Un acord amb intervals sense nom: `<kind text="[0,1,6]">other</kind>`. L'arrel ha d'anar amb la mateixa transposició que la part.
+- **Volum**: per part, amb un matís i el valor exacte al so: `<direction-type><dynamics><f/></dynamics></direction-type><sound dynamics="111.11"/>` (volum MIDI = `dynamics` × 0,9; aquí, 100). Sense cap matís, DoDeReBu hi posa el volum per defecte (127).
+- **Lletra**: `<lyric number="estrofa">` amb `<syllabic>` i `<text>`, només a la primera nota d'una lligada. Una síl·laba sense nota no té on anar.
+- **Anacrusi**: primer compàs curt, `number="0" implicit="yes"`.
+- **Durades**: la graella té **24 columnes per negra** (12 en 2/2): fins a tresets de semicorxera i fuses hi caben exactes; quintets i més fi s'arrodoneixen. Les notes d'adorn (`<grace>`) no es llegeixen.
+- Els `<miscellaneous-field name="doderebu.…">` són ajustos propis (pistes amagades, patró…): **no cal escriure'ls**.
+
+#### MIDI (`.ddcgr.mid`)
+
+Format 1. **Tots els textos en UTF-8.** La pista 0 només porta metadades; després, les pistes de notes en ordre (la primera és la pista 0 per a la lletra, el volum i l'instrument), i al final la d'acords i la de bateria.
+
+**Columnes.** Totes les posicions pròpies són en columnes, 24 per negra (12 si la figura del compàs és 2). `columna = tick / ticksPerCol`, amb `ticksPerCol = PPQ / 24` (o `/ 12`). Un compàs fa 96 columnes en 4/4, 72 en 3/4 i 6/8, 48 en 2/4 i 2/2, 144 en 12/8. La columna 0 és una barra de compàs: una **anacrusi** es posa al final del primer compàs, amb silenci davant.
+
+Pista 0, metadades estàndard al tick 0: tempo (0x51, en negres), compàs (0x58), armadura (0x59), títol (0x03, `TITLE:…`) i autor (0x02, `AUTHOR:…`). Metadades pròpies, totes de tipus **0x7F** amb text:
+
+| text | on | què |
+|---|---|---|
+| `nColsQuarter=24`, `ticksPerCol=20` | tick 0 | **obligatoris**: sense el primer, el fitxer es pren per un d'antic, de 12 columnes, i tot surt desplaçat |
+| `midiKey=60`, `scaleMode=M` | tick 0 | tònica (59–70) i mode (`M`, `m`) |
+| `CHANGEMAP:col=C::camp=valor::…` | tick de C | marques d'aquella columna (a sota) |
+| `CHORD:Do[0,4,7]::N` | tick de l'acord | acord i les columnes que dura. Arrel dodecafònica (`Do De Re Ri Mi Fa Fo So Sa La Li Ti`), intervals en semitons i, si cal, baix en semitons des de l'arrel: `Do[0,4,7]/-5` |
+| `LYRIC:track=0::col=C::verse=2::text=la-` | tick de C | síl·laba; `verse` només a partir de la 2; el guió final vol dir que la paraula continua |
+
+Camps de `CHANGEMAP:` (només els que canvien): `tempo` (en **temps del compàs inicial**: negres en 4/4, negres amb punt en 6/8, blanques en 2/2), `midiKey` + `scaleMode`, `nBeatsMeasure` + `beatFigure` (6/8 és 2 i 8; 3/4 és 3 i 4), `vel:<pista>`, `instr:<pista>` (programa 0–127), **`rep`** (testimonis separats per comes) i **`part`** (títol; sense `::` a dins). Tot va junt en una sola entrada per columna: `CHANGEMAP:col=288::rep=back,end2::part=Pont`. La de la columna 0 ha de portar tempo, tonalitat i compàs.
+
+Cada pista de notes: nom (0x03), `PROGRAM_CHANGE` **a la mateixa pista**, les notes a l'alçada que **sona**, i metadades 0x7F `id=0`, `currentChannel=0`, `visible=true`, `audible=true`, `velocity=100`. La pista d'acords porta `id=1003` i canal 15 (les seves notes no es llegeixen: es tornen a fer dels `CHORD:`) i la de bateria `id=1005` i canal 9 (tots els canals comptats des de 0). La primera estrofa, a més, com a 0x05 a la pista de notes, per als altres programes.
+
+**No** s'han d'escriure els acords com a text (0x01): el MuseScore els pren per lletra.
+
+**Repeticions al MIDI.** N'hi ha dues maneres, i DoDeReBu obre totes dues plegades:
+
+1. **Només plegat**: les notes un sol cop i els `::rep=`. És la més senzilla, però **els altres programes el toquen sense repetir**. En desar-lo des de DoDeReBu passa a ser del segon tipus.
+2. **Desplegat amb el plegat a dins** (el que desa DoDeReBu): el fitxer porta la música sencera, tal com sona, **sense cap `::rep=`**, amb els títols a cada volta (`::part=` i marcador 0x06), i a la pista 0 una metadada 0x7F `PLEGAT:<suma>:<dades>`. Les dades són un MIDI del tipus 1, comprimit amb gzip i en Base64. La suma és el CRC-32 en hexadecimal (minúscules, sense zeros al davant) de les notes del fitxer **desplegat**: el PPQ seguit de la llista ordenada **com a text** de `tick,canal,nota,true|false` (`true` en NOTE_ON amb volum, `false` en apagar-se), escrita `[a, b, c]`. Si no quadra, DoDeReBu entén que un altre programa ha tocat les notes i obre el desplegat, sense repeticions.
+
+En un MIDI d'un altre programa (sense metadades pròpies), els marcadors 0x06 entren com a títols de part. El MuseScore, en canvi, no els importa: del MIDI només en treu les notes, el tempo i la lletra; per veure-hi els títols, el `.mxl`.
+
+#### L'octava de l'instrument
+
+DoDeReBu dibuixa `nota que sona + desplaçament` i el desplaçament surt sol de l'instrument (`InstrumentRange.calcDisplayOffset`). Al MIDI s'escriu la nota que **sona**, o sigui la dibuixada menys el desplaçament. Amb la graella de metal·lòfon (55–79, per defecte):
+
+| desplaçament | programes GM (0–127) |
+|---|---|
+| −24 (sona dues octaves per sobre) | 9 glockenspiel, 72 flautí |
+| −12 | 8 celesta, 13 xilòfon, 68 oboè, 73–76 flautes, 114 |
+| 0 | la resta: pianos, guitarres, violí, viola, trompeta, saxos soprano i alt (64, 65), clarinet, veus… |
+| +12 (sona una octava per sota) | 42 violoncel, 43 contrabaix, 57 trombó, 60 trompa, 66 saxo tenor, 67 saxo baríton, 70 fagot, 116–119 |
+| +24 | 32–39 baixos, 47 timbales, 58 tuba |
+
+Una nota dibuixada fora de la graella es desplaça per octaves en obrir (o l'aplicació ofereix el mode piano, 36–84, on la taula canvia una mica).
+
+#### Exemple: la mateixa partitura en els dos formats
+
+Set compassos de 4/4. Sona: Intro, A (casella 1), A (casella 2), Pont, compàs 6, D.S. al Coda → A (casella 2), Pont, Final.
+
+```
+compàs    1      2           3     4          5            6        7
+columna   0      96          192   288        384          480      576
+obre             start,segno end1  end2                             coda
+tanca                              back       endstop      tocoda   dscoda
+títol     Intro  A                            Pont                  Final
+```
+
+MusicXML (`score.musicxml` dins de l'`.mxl`):
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<score-partwise version="4.0">
+<work><work-title>Exemple</work-title></work>
+<identification><creator type="composer">Autor</creator></identification>
+<part-list><score-part id="P1"><part-name>Melodia</part-name>
+<score-instrument id="P1-I1"><instrument-name>Alto Sax</instrument-name></score-instrument>
+<midi-instrument id="P1-I1"><midi-channel>1</midi-channel><midi-program>66</midi-program></midi-instrument></score-part></part-list>
+<part id="P1">
+<measure number="1">
+<attributes><divisions>1</divisions><key><fifths>0</fifths><mode>major</mode></key><time><beats>4</beats><beat-type>4</beat-type></time><clef><sign>G</sign><line>2</line></clef></attributes>
+<direction placement="above"><direction-type><rehearsal enclosure="square">Intro</rehearsal></direction-type></direction>
+<direction placement="above"><direction-type><metronome><beat-unit>quarter</beat-unit><per-minute>100</per-minute></metronome></direction-type><sound tempo="100"/></direction>
+<direction placement="below"><direction-type><dynamics><f/></dynamics></direction-type><sound dynamics="111.11"/></direction>
+<note><pitch><step>C</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+</measure>
+<measure number="2">
+<barline location="left"><bar-style>heavy-light</bar-style><repeat direction="forward"/></barline>
+<direction placement="above"><direction-type><segno/></direction-type><sound segno="segno"/></direction>
+<direction placement="above"><direction-type><rehearsal enclosure="square">A</rehearsal></direction-type></direction>
+<harmony><root><root-step>C</root-step></root><kind>major</kind></harmony>
+<note><pitch><step>D</step><octave>4</octave></pitch><duration>4</duration><type>whole</type><lyric number="1"><syllabic>single</syllabic><text>u</text></lyric><lyric number="2"><syllabic>single</syllabic><text>dos</text></lyric></note>
+</measure>
+<measure number="3">
+<barline location="left"><ending number="1" type="start">1.</ending></barline>
+<harmony><root><root-step>G</root-step></root><kind text="7">dominant</kind></harmony>
+<note><pitch><step>E</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+<barline location="right"><bar-style>light-heavy</bar-style><ending number="1" type="stop"/><repeat direction="backward"/></barline>
+</measure>
+<measure number="4">
+<barline location="left"><ending number="2" type="start">2.</ending></barline>
+<note><pitch><step>F</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+<barline location="right"><bar-style>regular</bar-style><ending number="2" type="discontinue"/></barline>
+</measure>
+<measure number="5">
+<direction placement="above"><direction-type><rehearsal enclosure="square">Pont</rehearsal></direction-type></direction>
+<note><pitch><step>G</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+<direction placement="above"><direction-type><words>To Coda</words></direction-type><sound tocoda="coda"/></direction>
+</measure>
+<measure number="6">
+<note><pitch><step>A</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+<direction placement="above"><direction-type><words>D.S. al Coda</words></direction-type></direction>
+<barline location="right"><bar-style>light-light</bar-style></barline>
+</measure>
+<measure number="7">
+<direction placement="above"><direction-type><coda/></direction-type><sound coda="coda"/></direction>
+<direction placement="above"><direction-type><rehearsal enclosure="square">Final</rehearsal></direction-type></direction>
+<note><pitch><step>B</step><octave>4</octave></pitch><duration>4</duration><type>whole</type></note>
+<barline location="right"><bar-style>light-heavy</bar-style></barline>
+</measure>
+</part>
+</score-partwise>
+```
+
+MIDI (Python sense cap biblioteca; escriu el desplegat amb el plegat a dins):
+
+```python
+import base64, gzip, struct, sys, zlib
+PPQ, TPC, C = 480, 20, 96                    # ticks per negra, ticks per columna, columnes per compàs
+
+def var(n):
+    b = [n & 127]
+    while n > 127: n >>= 7; b.insert(0, n & 127 | 128)
+    return bytes(b)
+def meta(tipus, x):
+    x = x.encode('utf-8') if isinstance(x, str) else x
+    return bytes([255, tipus]) + var(len(x)) + x
+def pista(evs):                              # evs: (tick, ordre, bytes); els NOTE_OFF, abans que els NOTE_ON
+    b, t = b'', 0
+    for tick, _, m in sorted(evs, key=lambda e: e[:2]): b += var(tick - t) + m; t = tick
+    b += b'\0' + meta(0x2F, b'')
+    return b'MTrk' + struct.pack('>I', len(b)) + b
+def midi(notes, acords, lletra, marques, marcadors=(), plegat=None):
+    """notes: (col, len, nota); acords: {col: text}; lletra: (col, estrofa, text); marques: {col: camps}"""
+    t0 = [(0, 0, meta(0x51, (60000000 // 100).to_bytes(3, 'big'))), (0, 0, meta(0x58, bytes([4, 2, 24, 8]))),
+          (0, 0, meta(0x59, bytes([0, 0]))), (0, 0, meta(3, 'TITLE:Exemple')), (0, 0, meta(2, 'AUTHOR:Autor'))]
+    t0 += [(0, 0, meta(0x7F, x)) for x in ('midiKey=60', 'scaleMode=M', 'nColsQuarter=24', 'ticksPerCol=%d' % TPC)]
+    cols = sorted(acords) + [max(c + n for c, n, _ in notes)]
+    t0 += [(c * TPC, 1, meta(0x7F, 'CHORD:%s::%d' % (acords[c], cols[i + 1] - c))) for i, c in enumerate(cols[:-1])]
+    t0 += [(c * TPC, 1, meta(0x7F, 'CHANGEMAP:col=%d::%s' % (c, x))) for c, x in marques.items()]
+    t0 += [(c * TPC, 1, meta(0x7F, 'LYRIC:track=0::col=%d%s::text=%s' % (c, '::verse=%d' % v if v > 1 else '', x))) for c, v, x in lletra]
+    t0 += [(c * TPC, 1, meta(6, x)) for c, x in marcadors]
+    if plegat:
+        l = sorted('%d,0,%d,%s' % (t, k, on) for c, n, k in notes for t, on in ((c * TPC, 'true'), ((c + n) * TPC, 'false')))
+        suma = '%x' % zlib.crc32(('%d[%s]' % (PPQ, ', '.join(l))).encode())
+        t0.append((0, 0, meta(0x7F, 'PLEGAT:%s:%s' % (suma, base64.b64encode(gzip.compress(plegat)).decode()))))
+    def dades(id, canal, visible): return [(0, 0, meta(0x7F, x)) for x in ('id=%d' % id, 'currentChannel=%d' % canal,
+                                           'visible=' + visible, 'audible=true', 'velocity=100')]
+    t1 = [(0, 0, meta(3, 'Melodia'))] + dades(0, 0, 'true') + [(0, 0, bytes([0xC0, 65]))]
+    for c, n, k in notes: t1 += [(c * TPC, 2, bytes([0x90, k, 100])), ((c + n) * TPC, 1, bytes([0x80, k, 0]))]
+    t1 += [(c * TPC, 3, meta(5, x)) for c, v, x in lletra if v == 1]
+    t2 = [(0, 0, meta(3, 'ChordTrack'))] + dades(1003, 15, 'false') + [(0, 0, bytes([0xCF, 0]))]
+    return b'MThd' + struct.pack('>IHHH', 6, 1, 3, PPQ) + pista(t0) + pista(t1) + pista(t2)
+
+BASE = 'tempo=100::midiKey=60::scaleMode=M::nBeatsMeasure=4::beatFigure=4'
+compassos = [60, 62, 64, 65, 67, 69, 71]                       # una rodona per compàs
+acords = {1: 'Do[0,4,7]', 2: 'So[0,4,7,10]'}
+lletra = {1: ['u', 'dos']}                                     # compàs → estrofes
+titols = {0: 'Intro', 1: 'A', 4: 'Pont', 6: 'Final'}
+plegat = midi([(i * C, C, k) for i, k in enumerate(compassos)], {i * C: a for i, a in acords.items()},
+    [(i * C, v + 1, x) for i, l in lletra.items() for v, x in enumerate(l)],
+    {0: BASE + '::part=Intro', 1 * C: 'rep=segno,start::part=A', 2 * C: 'rep=end1', 3 * C: 'rep=back,end2',
+     4 * C: 'rep=endstop::part=Pont', 5 * C: 'rep=tocoda', 6 * C: 'rep=dscoda,coda::part=Final'})
+ordre = [0, 1, 2, 1, 3, 4, 5, 1, 3, 4, 6]                      # els compassos tal com sonen
+marques, text, vegada = {0: BASE + '::part=Intro'}, [], {}
+for p, i in enumerate(ordre):
+    if p and i in titols: marques[p * C] = 'part=' + titols[i]
+    if i in lletra:
+        vegada[i] = vegada.get(i, 0) + 1
+        text.append((p * C, 1, lletra[i][min(vegada[i], len(lletra[i])) - 1]))
+desplegat = midi([(p * C, C, compassos[i]) for p, i in enumerate(ordre)], {p * C: acords[i] for p, i in enumerate(ordre) if i in acords},
+    text, marques, [(p * C, titols[i]) for p, i in enumerate(ordre) if i in titols], plegat)
+open(sys.argv[1] if len(sys.argv) > 1 else 'exemple.ddcgr.mid', 'wb').write(desplegat)
+```
+
+**Comprovar un fitxer generat**: obrir-lo amb DoDeReBu (les marques i els títols han de sortir al carril de dalt, a les barres que toca) i reproduir-lo. Per al `.mxl`, obrir-lo també amb el MuseScore.
 
 ### El patró de notes (`MyChoice`) i el Fit to chord
 El `choice` és una llista plana de MIDI absoluts que decideix quines files de la graella s'il·luminen (`ColorSets.getChoiceColor`). El botó de patró n'ofereix dues formes d'ajust automàtic:
@@ -477,7 +711,7 @@ Selecció pròpia, dins de `MyLyrics` (`selActive`, `selTrack`, `selColA/B`): un
 - **Columna 0**: les marques inicials **es dibuixen sempre** (pantalla i PDF), amb fallback als valors per defecte quan no hi ha entrada explícita; només `hideInitialMarks` (dodecagrama en blanc sense marques) les amaga. `printingMarks`/`setPrintingMarks` queden sense efecte (van servir un moment per dibuixar-les només en imprimir).
 - **La franja de marques no admet acords, però les marques sí que s'editen clicant-hi** (com abans del carril). `MyController.isMarksLaneArea` (caixa de l'esquerra + part de la càmera, banda vertical del carril) fa que un **clic en un lloc buit s'ignori** (no obre el diàleg d'acords) i que `MyChordSymbolLine.whichCol` torni `-1` dins el carril. Un clic sobre una marca (`whichMark`: banda vertical = tot el carril, columna dins `firstCol..lastCol`) **la selecciona**, un **doble clic l'edita** (`editSelectedMark`) i **Supr l'esborra** (`deleteSelectedMark`; les de la columna 0 s'editen però no s'esborren). El tip és el de la marca (`markTipText`, amb la condició de refresc per columna i tipus) o, fora de cap marca, un de general (`myChordSymbolLine.marks.tip`, `lastTipButton = -9`). `markBoxes` porta `col`, `firstCol`, `lastCol`, `xOff`, `w`, `h`. **Va estar una estona inert (18-11-26)** i es va tornar a obrir: no cal tornar-ho a provar. Els clics per **col·locar** una marca pendent (`pendingChange`) funcionen sobre el carril.
 - **El botó de volum** mostra el valor i, entre parèntesis, el matís de la marca: `127 (ff)`, `80 (mf)` (`MyController.volumeButtonText`, que fa servir `MyChordSymbolLine.dynamicText`).
-- **Marca d'instrument (21-11-26)**: marca del carril, **abans del volum** (ordre: tonalitat, tempo, instrument, volum), per pista com el volum (`ScoreChange.trackInstruments`, trackId → programa GM; `MarkKind.INSTRUMENT`; text = `SoundWithMidi.getInstrumentMnemonic`). El botó de l'instrument (`changeInstrOfCurrentTrack`) ja no canvia res a l'instant: demana l'instrument i després la columna (`setPendingChange`, `scoreChange.instrument`), **exacta** com el volum (no s'ajusta al compàs); la bateria (canal 9) i el canvi durant el play segueixen immediats. Títol de la caixa: «Tò; Tempo; Instrument; Vol» (s'encongeix si no hi cap).
+- **Marca d'instrument (21-11-26)**: marca del carril, **abans del volum** (ordre: títol de part, repeticions que obren, tonalitat, tempo, instrument, volum), per pista com el volum (`ScoreChange.trackInstruments`, trackId → programa GM; `MarkKind.INSTRUMENT`; text = `SoundWithMidi.getInstrumentMnemonic`). El botó de l'instrument (`changeInstrOfCurrentTrack`) ja no canvia res a l'instant: demana l'instrument i després la columna (`setPendingChange`, `scoreChange.instrument`), **exacta** com el volum (no s'ajusta al compàs); la bateria (canal 9) i el canvi durant el play segueixen immediats. Títol de la caixa: «Tò; Tempo; Instrument; Vol» (s'encongeix si no hi cap).
   - **Instrument de base** (`MyTrack.baseProgram`, null = pista sense marques): el fixa la primera marca d'una pista (el programa que tenia el canal) o s'agafa en carregar (el primer `PROGRAM_CHANGE`). `applyChangesAt` fa que cada pista amb base soni amb la marca vigent o, abans de la primera, amb la base, i només toca el sintetitzador si el programa canvia; també recalcula el `displayOffset` (el so de les notes). Una marca igual a la vigent (o a la base) es descarta com les altres (`dropRedundantFields`).
   - **Persistència**: dins l'entrada `CHANGEMAP:` com `::instr:<pista>=<programa>`. En desar, el `PROGRAM_CHANGE` inicial i el `displayOffset` de les notes són els de **base** (no els del canal, que pot tenir el d'una marca posterior), perquè el cicle desa→carrega torni igual. **Limitació**: un programa extern sent la pista amb l'octava de la base també després d'una marca.
 - **Mides de lletra del tema (prova 21-11-26)**: `font.interficie.proporcio` (botons, línia d'estat, títols de les caixes), `font.acords.proporcio` (acords) i `font.marques.proporcio` (marques del carril, limitada perquè una línia càpiga al carril), relatives a l'alçada d'una fila. Els tres temes de fàbrica (`moni`, `moni2` i `classic`) valen 1,0 / 0,95 / 1,15. Abans les tres eren 0,85 · `rowH`; les marques compartien la font dels acords.
@@ -557,6 +791,8 @@ Notes: cap comanda no puja res a cdmon (ho fa l'usuari); no es fa cap `push --fo
 
 ## Build
 Maven (`pom.xml`). Java 16. Maven no és al PATH, però n'hi ha un dins del NetBeans: `C:\Program Files\NetBeans-15\netbeans\java\maven\bin\mvn.cmd`, amb `JAVA_HOME` a `C:\Program Files\Microsoft\jdk-21.0.9.10-hotspot`.
+
+**El `clean` només esborra fitxers i deixa les carpetes de `target/` buides (23-12-26)**, configurat al `pom.xml` (`maven-clean-plugin` amb un `fileset` `**/*.*`). `target/` és dins del Google Drive, que sovint reté una carpeta acabada de buidar, i el Clean and Build petava amb «Failed to delete …». `failOnError=false` no serveix: el Drive acaba esborrant la carpeta quan ja s'hi està compilant i la compilació falla més endavant.
 
 Els tres passos, en ordre:
 

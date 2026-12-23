@@ -320,6 +320,7 @@ public class MyHelpDialog {
             { I18n.t("help.markers.volume.key"),  I18n.t("help.markers.volume.desc") },
             { I18n.t("help.markers.instrument.key"), I18n.t("help.markers.instrument.desc") },
             { I18n.t("help.markers.repeat.key"),  I18n.t("help.markers.repeat.desc") },
+            { I18n.t("help.markers.part.key"),  I18n.t("help.markers.part.desc") },
             { I18n.t("help.markers.repeatDetect.key"), I18n.t("help.markers.repeatDetect.desc") },
             { I18n.t("help.markers.transpose.key"), I18n.t("help.markers.transpose.desc") },
             { I18n.t("help.markers.place.key"),   I18n.t("help.markers.place.desc") },

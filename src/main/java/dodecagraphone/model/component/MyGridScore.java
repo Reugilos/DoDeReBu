@@ -241,6 +241,9 @@ public class MyGridScore extends MyComponent {
         /** Marques de repetició d'aquesta columna ({@link dodecagraphone.model.RepeatMarks}). No canvien
          *  res en reproduir: la música ja és desplegada. / Repeat marks; no effect on playback. */
         public final java.util.TreeSet<String> repeats = dodecagraphone.model.RepeatMarks.newSet();
+        /** [CA] Títol de la part que comença en aquesta columna (Intro, A, pont…), o null. És d'una
+         *  columna, com les repeticions. / [EN] Title of the section starting here, or null. */
+        public String part;
 
         /**
          * [CA] L'entrada en el format de persistència ({@code CHANGEMAP:col=…::tempo=…}).
@@ -263,6 +266,7 @@ public class MyGridScore extends MyComponent {
                 sb.append("::instr:").append(e.getKey()).append("=").append(e.getValue());
             if (!repeats.isEmpty())
                 sb.append("::rep=").append(dodecagraphone.model.RepeatMarks.format(repeats));
+            if (part != null) sb.append("::part=").append(part);
             return sb.toString();
         }
 
@@ -280,6 +284,7 @@ public class MyGridScore extends MyComponent {
                 String k = p.substring(0, eq), v = p.substring(eq + 1);
                 if (k.equals("scaleMode")) { scaleMode = v.charAt(0); continue; }
                 if (k.equals("rep")) { repeats.addAll(dodecagraphone.model.RepeatMarks.parse(v)); continue; }
+                if (k.equals("part")) { part = netejaPart(v); continue; }
                 int n;
                 try { n = Integer.parseInt(v.trim()); } catch (NumberFormatException e) { continue; }
                 switch (k) {
@@ -301,6 +306,16 @@ public class MyGridScore extends MyComponent {
         }
 
         /**
+         * [CA] Deixa un títol de part a punt de desar: sense espais de més ni el separador
+         * {@code ::} del format; {@code null} si no en queda res.
+         * [EN] Cleans a section title for storage; {@code null} when empty.
+         */
+        public static String netejaPart(String t) {
+            t = t == null ? "" : t.replaceAll("\\s+", " ").replaceAll("::+", ":").trim();
+            return t.isEmpty() ? null : t;
+        }
+
+        /**
          * Aplica els camps no-null de {@code other} sobre aquest objecte.
          *
          * @param other el ScoreChange a fusionar
@@ -319,6 +334,7 @@ public class MyGridScore extends MyComponent {
             this.trackVelocities.putAll(other.trackVelocities);
             this.trackInstruments.putAll(other.trackInstruments);
             this.repeats.addAll(other.repeats);
+            if (other.part != null) this.part = other.part;
         }
 
         /**
@@ -357,7 +373,8 @@ public class MyGridScore extends MyComponent {
                     && java.util.Objects.equals(colInBeatPhase, other.colInBeatPhase)
                     && trackVelocities.equals(other.trackVelocities)
                     && trackInstruments.equals(other.trackInstruments)
-                    && repeats.equals(other.repeats);
+                    && repeats.equals(other.repeats)
+                    && java.util.Objects.equals(part, other.part);
         }
 
         /**
@@ -369,7 +386,7 @@ public class MyGridScore extends MyComponent {
                     && nColsQuarter == null && nColsBeat == null
                     && nMeasuresCam == null && measurePhase == null
                     && colInBeatPhase == null && trackVelocities.isEmpty()
-                    && trackInstruments.isEmpty() && repeats.isEmpty();
+                    && trackInstruments.isEmpty() && repeats.isEmpty() && part == null;
         }
     }
 
@@ -2773,6 +2790,7 @@ public class MyGridScore extends MyComponent {
             result.mergeFrom(sc);
         }
         result.repeats.clear();   // una repetició és d'una columna: no queda vigent
+        result.part = null;       // i el títol d'una part, també
         return result;
     }
 

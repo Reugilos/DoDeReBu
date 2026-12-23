@@ -31,8 +31,20 @@ public final class Detector {
         public final TreeMap<Integer, TreeSet<String>> marques = new TreeMap<>();
         /** [CA] Pista → estrofa → columna → síl·laba, de la segona estrofa en amunt. / [EN] Lyrics of verse 2 and up. */
         public final TreeMap<Integer, TreeMap<Integer, TreeMap<Integer, String>>> lletra = new TreeMap<>();
+        /**
+         * [CA] Títols proposats per a les parts, per columna: A, B, C…; A1 si s'assembla molt a
+         * A, i {@link #INTRO} per al començament que no es canta. Buit si la partitura ja en té.
+         * [EN] Suggested section titles, by column; empty when the score already has some.
+         */
+        public final TreeMap<Integer, String> titols = new TreeMap<>();
         public int compassosAbans, compassosDespres;
     }
+
+    /** [CA] Marca de «introducció» a {@link Plec#titols}: el text el posa la interfície. / [EN] Stands for "intro". */
+    public static final String INTRO = "\0intro";
+    /** [CA] Compassos escrits que ha de tenir un tros per ser una part, i una introducció: un
+     *  compàs que fa voltes no és cap part. / [EN] Shortest section and intro, in written measures. */
+    private static final int MIN_PART = 4, MIN_INTRO = 2;
 
     /** [CA] Compassos que ha d'estalviar un salt perquè valgui la pena. / [EN] Measures a jump must save. */
     private static final int ESTALVI_SALT = 4;
@@ -179,7 +191,11 @@ public final class Detector {
             v.measurePhase = null; v.colInBeatPhase = null;
             t.get(t.size() - 1).append(v.toMeta(0));
             for (Map.Entry<Integer, ScoreChange> e : p.canvis.subMap(c.inici, false, c.fi(), false).entrySet())
-                t.get(t.size() - 1).append(e.getValue().toMeta(e.getKey() - c.inici));
+            {
+                ScoreChange x = e.getValue().copy();
+                x.part = null;                       // un títol no fa diferent la música
+                t.get(t.size() - 1).append(x.toMeta(e.getKey() - c.inici));
+            }
             Map.Entry<Integer, String> a = p.acords.floorEntry(c.inici);
             t.get(t.size() - 1).append("|A").append(a == null ? "" : a.getValue());
             for (Map.Entry<Integer, String> e : p.acords.subMap(c.inici, false, c.fi(), false).entrySet())
@@ -242,7 +258,9 @@ public final class Detector {
             if (u != null && u[0] == ms.get(i).fi()) { u[0] = ms.get(i).inici; u[1] += ms.get(i).len; }
             else r.sobren.add(new int[]{ms.get(i).inici, ms.get(i).len});
         }
-        return comprova(r, escrits, nova) ? r : null;
+        if (!comprova(r, escrits, nova)) return null;
+        titols(r, escrits, nova, m);
+        return r;
     }
 
     private void posa(Pas s, List<Integer> escrits, TreeMap<Integer, TreeSet<String>> m) {
@@ -257,6 +275,106 @@ public final class Detector {
             for (int k = s.a - s.fins2; k < s.a; k++) escrits.add(k);
             marca(m, escrits.size(), RepeatMarks.ENDING_STOP);
         }
+    }
+
+    // ── Títols de les parts ─────────────────────────────────────────────────
+
+    /** [CA] Un tros de la partitura plegada, en compassos escrits. */
+    private static final class Part {
+        final int a, b;
+        String nom;
+        Part(int a, int b) { this.a = a; this.b = b; }
+        boolean curta() { return b - a < MIN_PART; }
+    }
+
+    /**
+     * [CA] Proposa un títol per a cada part. Les parts surten de les marques (cada repetició
+     * n'és una, i el que hi ha entremig) i, dins del que no es repeteix, d'on torna a
+     * començar una música que ja ha sortit. La coda no en porta: ja té el seu signe.
+     * [EN] Suggests a title for each section: each repeat, what lies between them and, inside
+     * it, wherever earlier music comes back. The coda gets none.
+     */
+    private void titols(Plec r, List<Integer> escrits, int[] nova, TreeMap<Integer, TreeSet<String>> m) {
+        for (ScoreChange x : p.canvis.values()) if (x.part != null) return;
+        int k = escrits.size(), coda = k;
+        int[] s = new int[k];
+        for (int i = 0; i < k; i++) s[i] = sig[escrits.get(i)];
+        TreeMap<Integer, Integer> talls = new TreeMap<>();       // on comença un tros → vegades que sona
+        talls.put(0, 1);
+        int obert = 0;
+        for (Map.Entry<Integer, TreeSet<String>> e : m.entrySet()) {
+            int i = e.getKey();
+            boolean casella = false;
+            for (String t : e.getValue()) casella |= RepeatMarks.endingNumber(t) > 0;
+            for (String t : e.getValue()) {
+                if (t.equals(RepeatMarks.CODA)) coda = Math.min(coda, i);
+                if (RepeatMarks.times(t) > 0) {
+                    talls.put(obert, RepeatMarks.times(t));
+                    if (!casella) talls.putIfAbsent(i, 1);
+                }
+                if (t.equals(RepeatMarks.ENDING_STOP) || t.equals(RepeatMarks.CODA)) talls.putIfAbsent(i, 1);
+            }
+            for (String t : e.getValue()) if (t.equals(RepeatMarks.START)) { obert = i; talls.put(i, 1); }
+        }
+        List<Part> parts = new ArrayList<>();
+        int cant = primerCantat(escrits);
+        for (Map.Entry<Integer, Integer> e : talls.entrySet()) {
+            int a = e.getKey(), v = e.getValue();
+            Integer b = talls.higherKey(a);
+            if (b == null) b = k;
+            if (a >= Math.min(b, coda)) continue;
+            if (a == 0 && cant >= (v > 1 ? b : MIN_INTRO) && cant < k) {     // el començament no es canta
+                Part intro = new Part(0, Math.min(b, cant));
+                intro.nom = INTRO;
+                parts.add(intro);
+                a = intro.b;
+                if (a >= b) continue;
+            }
+            for (int i = a + MIN_PART; v == 1 && i + MIN_PART <= b; i++) {
+                for (Part q : parts) if (!INTRO.equals(q.nom) && !q.curta() && s[q.a] == s[i]
+                        && semblanca(s, q, new Part(i, Math.min(b, i + q.b - q.a))) >= 0.5) {
+                    parts.add(new Part(a, i));
+                    a = i;
+                    break;
+                }
+            }
+            parts.add(new Part(a, b));
+        }
+        parts.removeIf(q -> q.nom == null && q.curta());
+        if (parts.size() < 2) return;            // una sola part no cal anomenar-la
+        char lletra = 'A';
+        Map<String, Integer> variants = new HashMap<>();
+        for (int i = 0; i < parts.size(); i++) {
+            Part q = parts.get(i), millor = null;
+            double mes = 0.5 - 1e-9;
+            for (int j = 0; j < i && q.nom == null; j++) {
+                double x = parts.get(j).nom == null || INTRO.equals(parts.get(j).nom) ? 0 : semblanca(s, parts.get(j), q);
+                if (x > mes) { mes = x; millor = parts.get(j); }
+            }
+            if (q.nom == null && millor != null)
+                q.nom = mes > 1 - 1e-9 ? millor.nom : millor.nom.charAt(0) + "" + variants.merge(millor.nom.substring(0, 1), 1, Integer::sum);
+            else if (q.nom == null && lletra <= 'Z') q.nom = "" + lletra++;
+            if (q.nom != null) r.titols.put(q.a == 0 ? 0 : nova[q.a], q.nom);
+        }
+    }
+
+    /** [CA] Part de compassos iguals i al mateix lloc, de 0 a 1. / [EN] Share of equal measures in place. */
+    private static double semblanca(int[] s, Part x, Part y) {
+        int n = 0;
+        for (int i = 0; x.a + i < x.b && y.a + i < y.b; i++) if (s[x.a + i] == s[y.a + i]) n++;
+        return (double) n / Math.max(x.b - x.a, y.b - y.a);
+    }
+
+    /** [CA] El primer compàs escrit que es canta; una anacrusi compta per al compàs que ve. 0 si no hi ha lletra. */
+    private int primerCantat(List<Integer> escrits) {
+        int primera = Integer.MAX_VALUE;
+        for (Pista t : p.pistes) if (!t.lletra(1).isEmpty()) primera = Math.min(primera, t.lletra(1).firstKey());
+        if (primera == Integer.MAX_VALUE) return 0;
+        for (int i = 0; i < escrits.size(); i++) {
+            Compas c = ms.get(escrits.get(i));
+            if (primera < c.fi()) return primera < c.inici + c.len / 2 ? i : i + 1;
+        }
+        return 0;
     }
 
     private static void marca(TreeMap<Integer, TreeSet<String>> m, int pos, String t) {

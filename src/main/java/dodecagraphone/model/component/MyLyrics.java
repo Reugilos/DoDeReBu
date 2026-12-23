@@ -85,6 +85,9 @@ public class MyLyrics extends MyComponent {
     /** [CA] L'estrofa que es veu ara. / [EN] The verse on display. */
     public int getEstrofa() { return voltaQueSona > 0 ? voltaQueSona : estrofa; }
 
+    /** [CA] La que ha triat l'usuari, soni el que soni. / [EN] The user's choice, whatever is playing. */
+    public int getEstrofaTriada() { return estrofa; }
+
     public void setEstrofa(int v) {
         if (editMode) exitEditMode();
         clearSelection();

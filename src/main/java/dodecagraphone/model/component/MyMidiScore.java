@@ -139,7 +139,7 @@ public class MyMidiScore extends MyExercise {
         int trackId = -1;
         for (MetaMessage meta : metaMessages) {
             try {
-                String text = new String(meta.getData(), "UTF-8").trim();
+                String text = MidiColumnes.text(meta).trim();
 
                 if (text.startsWith("id=")) {
                     trackId = Integer.parseInt(text.substring(3));
@@ -638,9 +638,7 @@ public class MyMidiScore extends MyExercise {
                             // Lyric Event (standard MIDI)
                             MyLyrics lyr = controller.getMyLyrics();
                             if (lyr != null) {
-                                String lyricText;
-                                try { lyricText = new String(metaMessage.getData(), "UTF-8"); }
-                                catch (Exception ex) { lyricText = new String(metaMessage.getData()); }
+                                String lyricText = MidiColumnes.text(metaMessage);
                                 int lyricCol = mc.col(tick);
                                 lyr.setLyric(lyricCol, tr - first, lyricText);
                             }
@@ -649,10 +647,7 @@ public class MyMidiScore extends MyExercise {
 
                         case 0x03:
                             // Track name
-                            byte[] data = metaMessage.getData();
-                            String trackName;
-                            try { trackName = new String(data, "UTF-8"); }
-                            catch (Exception ex) { trackName = new String(data); }
+                            String trackName = MidiColumnes.text(metaMessage);
                             // El nom és de la pista que s'està llegint (mixerTrack), no
                             // de la pista actual: amb les pistes especials (acords,
                             // percussió) la actual és una altra, o encara és null.
@@ -689,12 +684,7 @@ public class MyMidiScore extends MyExercise {
             if (message instanceof MetaMessage) {
                 MetaMessage meta = (MetaMessage) message;
                 if (meta.getType() == 0x7F) {
-                    String text = "";
-                    try {
-                        text = new String(meta.getData(), "UTF-8");
-                    } catch (Exception e) {
-                        e.printStackTrace();
-                    }
+                    String text = MidiColumnes.text(meta);
                     if (text.startsWith("CHANGEMAP:")) {
                         try {
                             MyGridScore.ScoreChange csc = new MyGridScore.ScoreChange();
@@ -1168,7 +1158,7 @@ public class MyMidiScore extends MyExercise {
             String text = this.messages.get(col);
             if (text != null && !text.isEmpty()) {
                 MetaMessage textMsg = new MetaMessage();
-                byte[] data = text.getBytes();
+                byte[] data = text.getBytes(StandardCharsets.UTF_8);
                 try {
                     textMsg.setMessage(0x7F, data, data.length); // Text Event
                 } catch (InvalidMidiDataException e) {
@@ -1353,7 +1343,7 @@ public class MyMidiScore extends MyExercise {
                 if (message instanceof MetaMessage) {
                     MetaMessage metaMessage = (MetaMessage) message;
                     int type = metaMessage.getType();
-                    String text = new String(metaMessage.getData(), StandardCharsets.UTF_8).trim();
+                    String text = MidiColumnes.text(metaMessage).trim();
 
                     if (type == 0x03 || text.startsWith("TITLE:")) {
                         if (first03) {
@@ -1428,11 +1418,7 @@ public class MyMidiScore extends MyExercise {
                         }
                     }
                     if (type == 0x7F) { // Text Event
-                        try {
-                            text = new String(metaMessage.getData(), "UTF-8");
-                        } catch (Exception e) {
-                            e.printStackTrace();
-                        }
+                        text = MidiColumnes.text(metaMessage);
                         if (text.startsWith("description=")) {
                             this.setDescription(text.substring(12));
                         } else if (text.startsWith("choice=")) {

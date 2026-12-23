@@ -33,7 +33,8 @@ public class MxlTest {
                 + "\n   surt:    …" + b.substring(Math.max(0, i - 60), Math.min(b.length(), i + 120)).replace('\n', ' '));
     }
 
-    /** Tot el que importa d'una partitura, en text. */
+    /** Tot el que importa d'una partitura, en text. Sense la lletra, tampoc els títols de les parts:
+     *  són el que canvia en plegar. */
     static String text(Partitura p, boolean lletra) {
         StringBuilder s = new StringBuilder(p.titol + "|" + p.autor + "\n");
         List<Pista> ps = new ArrayList<>(p.pistes);
@@ -60,7 +61,8 @@ public class MxlTest {
                 if (t.notes.isEmpty() || t.esAcords()) { v.trackVelocities.remove(t.id); v.trackInstruments.remove(t.id); }
                 if (t.esBateria()) v.trackInstruments.remove(t.id);
             }
-            String x = v.toMeta(0) + p.canvis.get(c).repeats;
+            String tp = lletra ? p.canvis.get(c).part : null;
+            String x = v.toMeta(0) + p.canvis.get(c).repeats + (tp == null ? "" : tp);
             if (!x.equals(abans)) s.append(c).append(' ').append(x).append('\n');
             abans = v.toMeta(0) + "[]";
         }
@@ -93,6 +95,7 @@ public class MxlTest {
             treu(p.canvis, a, n);
         }
         for (Map.Entry<Integer, TreeSet<String>> e : d.marques.entrySet()) p.canvi(e.getKey()).repeats.addAll(e.getValue());
+        d.titols.forEach((c, t) -> p.canvi(c).part = t.replace(Detector.INTRO, "Intro"));
         d.lletra.forEach((t, es) -> es.forEach((v, l) -> p.pista(t).lletra(v).putAll(l)));
         return p;
     }
@@ -117,7 +120,7 @@ public class MxlTest {
             comprova(nom + ": desplegar el que s'ha plegat", text(p, false), text(g.desplega(), false));
             comprova(nom + ": MXL plegat", text(g, true), text(mxl(g, sortida == null ? null : new File(sortida, nom.replaceAll("\\.ddcgr.*", "") + "_plegat.mxl")), true));
             midiPlegat(nom, g);
-            marques = " " + d.compassosAbans + "→" + d.compassosDespres + " " + d.marques + " estrofes " + (d.lletra.isEmpty() ? "1" : d.lletra.values().iterator().next().keySet());
+            marques = " " + d.compassosAbans + "→" + d.compassosDespres + " " + d.marques + " " + d.titols.toString().replace("\0", "") + " estrofes " + (d.lletra.isEmpty() ? "1" : d.lletra.values().iterator().next().keySet());
         }
         System.out.println(nom + marques);
     }
@@ -131,7 +134,62 @@ public class MxlTest {
     static void midiPlegat(String nom, Partitura g) throws Exception {
         Sequence s = MidiPlegat.perDesar(g.aSequencia(), g.q);
         comprova(nom + ": el MIDI porta la música desplegada", text(g.desplega(), false), text(Partitura.deSequencia(s, g.q), false));
+        comprova(nom + ": títols desplegats", titols(g.desplega()), titols(Partitura.deSequencia(s, g.q)));
+        comprova(nom + ": títols com a marcadors", titols(g.desplega()), marcadors(s, g.q));
         comprova(nom + ": el MIDI es reobre plegat", text(g, true), text(Partitura.deSequencia(MidiPlegat.obre(s), g.q), true));
+    }
+
+    static String titols(Partitura p) {
+        TreeMap<Integer, String> r = new TreeMap<>();
+        p.canvis.forEach((c, x) -> { if (x.part != null) r.put(c, x.part); });
+        return r.toString();
+    }
+
+    static String marcadors(Sequence s, int q) throws Exception {
+        MidiColumnes mc = MidiColumnes.normalitza(s, q);
+        TreeMap<Integer, String> r = new TreeMap<>();
+        javax.sound.midi.Track t = mc.seq.getTracks()[0];
+        for (int i = 0; i < t.size(); i++) if (t.get(i).getMessage() instanceof javax.sound.midi.MetaMessage) {
+            javax.sound.midi.MetaMessage m = (javax.sound.midi.MetaMessage) t.get(i).getMessage();
+            if (m.getType() == 0x06) r.put(mc.col(t.get(i).getTick()), MidiColumnes.text(m));
+        }
+        return r.toString();
+    }
+
+    /** Els títols de les parts, els marcadors d'altres programes i els accents. */
+    static void parts() throws Exception {
+        Partitura p = feta("abcd", 0, "start", 2, "back");
+        p.canvi(0).part = "A";
+        p.canvi(2 * 96).part = "Pont";
+        comprova("títols en desplegar", "{0=A, 192=A, 384=Pont}", titols(p.desplega()));
+        comprova("títols al MXL", text(p, true), text(mxl(p, null), true));
+        midiPlegat("títols", p);
+        ScoreChange sol = new ScoreChange();
+        sol.part = "A";
+        comprova("un títol no és cap repetició", "false", "" + Repeticions.nHiHa(Map.of(0, sol)));
+        comprova("separador i espais", "a:b c", ScoreChange.netejaPart(" a::b \n c "));
+        // Un MIDI d'un altre programa: marcadors i títol en Latin-1
+        Sequence s = new Sequence(Sequence.PPQ, 480);
+        javax.sound.midi.Track t = s.createTrack();
+        byte[] nom = "A M\u00ed Qu\u00e9".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        t.add(new javax.sound.midi.MidiEvent(new javax.sound.midi.MetaMessage(0x03, nom, nom.length), 0));
+        t.add(new javax.sound.midi.MidiEvent(MidiColumnes.meta(0x06, "Intro"), 0));
+        t.add(new javax.sound.midi.MidiEvent(MidiColumnes.meta(0x06, "Tornada è"), 1920));
+        Partitura x = Partitura.deSequencia(s, 24);
+        comprova("títol en Latin-1", "A Mí Qué", x.titol);
+        comprova("marcadors d'un altre programa", "{0=Intro, 96=Tornada è}", titols(x));
+        // Els títols que proposa el detector
+        proposa("abcdabcdxyzwabcd", "{0=A, 384=B}");
+        proposa("mnopabcdabcdmnoq", "{0=A, 384=B, 768=A1}");
+        proposa("abcdefgh", "-");
+        Partitura ja = feta("abcdabcdxyzwabcd");
+        ja.canvi(96).part = "meva";
+        comprova("si ja n'hi ha, no en proposa", "{}", Detector.busca(ja).titols.toString());
+    }
+
+    static void proposa(String sona, String titols) throws Exception {
+        Detector.Plec d = Detector.busca(feta(sona));
+        comprova("títols de " + sona + (d == null ? "" : " " + d.marques), titols, d == null ? "-" : d.titols.toString());
     }
 
     /** Una partitura de compassos de 4/4, una nota rodona per lletra; les marques, columna de compàs → signes. */
@@ -153,6 +211,8 @@ public class MxlTest {
     /** Una partitura amb una mica de tot. */
     static Partitura rica(int figura) {
         Partitura p = feta("abcdefgh", 0, "start", 1, "end1", 2, "back,end2,segno", 3, "endstop", 4, "tocoda", 6, "dscoda,coda");
+        p.canvi(0).part = "Intro & <1>";
+        p.canvi(3 * 96).part = "Tornada è";
         p.titol = "Prova & <difícil>";
         p.autor = "Algú";
         p.ajustos.add("description=Una «prova»");
@@ -269,6 +329,7 @@ public class MxlTest {
         detecta("abcdefghcdefij", "abcdefghij");
         detecta("aabbccdd", "aabbccdd");
         detecta("abcdefgh", "abcdefgh");
+        parts();
         File sortida = null;
         List<File> fs = new ArrayList<>();
         for (int i = 0; i < args.length; i++) if (args[i].equals("-o")) sortida = new File(args[++i]); else fs.add(new File(args[i]));

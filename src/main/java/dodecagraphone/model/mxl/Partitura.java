@@ -120,6 +120,7 @@ public final class Partitura {
         ScoreChange r = new ScoreChange();
         for (ScoreChange c : canvis.headMap(col, true).values()) r.mergeFrom(c);
         r.repeats.clear();
+        r.part = null;
         return r;
     }
 
@@ -235,6 +236,8 @@ public final class Partitura {
                 }
             }
             for (Map.Entry<Integer, ScoreChange> x : canvis.subMap(s, false, e, false).entrySet()) r.canvi(x.getKey() + d).mergeFrom(x.getValue());
+            String titolPart = k == 0 ? partInicial(s) : canvis.containsKey(s) ? canvis.get(s).part : null;
+            if (titolPart != null) r.canvi(k == 0 ? 0 : c).part = titolPart;
             for (Map.Entry<Integer, String> x : acords.subMap(s, true, e, false).entrySet()) r.acords.put(x.getKey() + d, x.getValue());
             for (int t = 0; t < pistes.size(); t++) {
                 Pista p = pistes.get(t), n = r.pistes.get(t);
@@ -256,6 +259,14 @@ public final class Partitura {
         }
         for (ScoreChange x : r.canvis.values()) x.repeats.clear();
         r.canvis.values().removeIf(ScoreChange::isEmpty);
+        return r;
+    }
+
+    /** [CA] El títol de la primera part, que pot ser a la columna 0 encara que la música comenci
+     *  després (anacrusi). / [EN] Title of the first section, at or before column {@code fins}. */
+    String partInicial(int fins) {
+        String r = null;
+        for (ScoreChange c : canvis.headMap(fins, true).values()) if (c.part != null) r = c.part;
         return r;
     }
 
